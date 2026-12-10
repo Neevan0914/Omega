@@ -32,18 +32,35 @@ class OmegaSyntaxError extends OmegaError {
 }
 
 /**
- * Raised when a reserved keyword (one kept for a future feature) appears
- * where a variable name is expected, e.g. `create when = 1` or
- * `display repeat`. It is a syntax error: the program is not valid OMEGA.
+ * Raised when any keyword appears where a variable name is expected:
+ * the name after `create`, or a value in an expression, e.g.
+ * `create display = 1` or `display create`.
  */
-class OmegaReservedKeywordError extends OmegaSyntaxError {
+class OmegaKeywordNameError extends OmegaSyntaxError {
+  /**
+   * @param {string} keyword  The keyword as written.
+   * @param {number} line
+   * @param {number} column
+   * @param {string} [description]  How to describe the word; "keyword" by default.
+   */
+  constructor(keyword, line, column, description = 'keyword') {
+    super(`'${keyword}' is a ${description} and cannot be used as a variable name`, line, column);
+    this.name = 'OmegaKeywordNameError';
+    this.keyword = keyword;
+  }
+}
+
+/**
+ * The OmegaKeywordNameError raised for a reserved keyword (one kept for a
+ * future feature), e.g. `create when = 1` or `display repeat`.
+ */
+class OmegaReservedKeywordError extends OmegaKeywordNameError {
   /**
    * @param {string} keyword  The reserved word as written.
    */
   constructor(keyword, line, column) {
-    super(`'${keyword}' is a reserved keyword and cannot be used as a variable name`, line, column);
+    super(keyword, line, column, 'reserved keyword');
     this.name = 'OmegaReservedKeywordError';
-    this.keyword = keyword;
   }
 }
 
@@ -121,6 +138,7 @@ function formatError(error, source, filename) {
 module.exports = {
   OmegaError,
   OmegaSyntaxError,
+  OmegaKeywordNameError,
   OmegaReservedKeywordError,
   OmegaNotImplementedError,
   OmegaRuntimeError,

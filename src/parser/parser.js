@@ -4,6 +4,7 @@ const { TokenType: T, KEYWORDS, RESERVED_KEYWORDS } = require('../lexer/token');
 const AST = require('../ast/nodes');
 const {
   OmegaSyntaxError,
+  OmegaKeywordNameError,
   OmegaReservedKeywordError,
   OmegaNotImplementedError,
 } = require('../errors/errors');
@@ -29,10 +30,12 @@ const KEYWORD_TYPES = new Set(Object.values(KEYWORDS));
  * Binary operators are left-associative; * and / bind tighter than + and -.
  * The parser stops at the first syntax error.
  *
- * Reserved keywords (see RESERVED_KEYWORDS in token.js):
- *   - at the start of a statement   → OmegaNotImplementedError
- *   - where a variable name belongs → OmegaReservedKeywordError
- *     (the name after `create`, or a value in an expression)
+ * Keywords where a variable name belongs (the name after `create`, or a
+ * value in an expression):
+ *   - reserved keyword → OmegaReservedKeywordError
+ *   - any other keyword → OmegaKeywordNameError
+ * A reserved keyword at the start of a statement is an attempt to use its
+ * feature → OmegaNotImplementedError (see RESERVED_KEYWORDS in token.js).
  */
 class Parser {
   /** @param {import('../lexer/token').Token[]} tokens  Must end with EOF. */
@@ -154,14 +157,8 @@ class Parser {
       return inner;
     }
 
-    if (RESERVED_KEYWORDS.has(token.type)) {
-      throw this.reservedKeywordError(token);
-    }
     if (KEYWORD_TYPES.has(token.type)) {
-      throw this.errorAt(
-        token,
-        `Expected an expression but found keyword '${token.lexeme}'`,
-      );
+      throw this.keywordNameError(token);
     }
     throw this.errorAt(token, `Expected an expression but found ${describe(token)}`);
   }
@@ -171,11 +168,8 @@ class Parser {
   consumeIdentifier(message) {
     const token = this.peek();
     if (token.type === T.IDENTIFIER) return this.advance();
-    if (RESERVED_KEYWORDS.has(token.type)) {
-      throw this.reservedKeywordError(token);
-    }
     if (KEYWORD_TYPES.has(token.type)) {
-      throw this.errorAt(token, `${message}: '${token.lexeme}' is a keyword`);
+      throw this.keywordNameError(token);
     }
     throw this.errorAt(token, `${message} but found ${describe(token)}`);
   }
@@ -225,8 +219,12 @@ class Parser {
     return this.tokens[this.current - 1];
   }
 
-  reservedKeywordError(token) {
-    return new OmegaReservedKeywordError(token.lexeme, token.line, token.column);
+  /** Error for a keyword token found where a variable name belongs. */
+  keywordNameError(token) {
+    const ErrorClass = RESERVED_KEYWORDS.has(token.type)
+      ? OmegaReservedKeywordError
+      : OmegaKeywordNameError;
+    return new ErrorClass(token.lexeme, token.line, token.column);
   }
 
   errorAt(token, message) {

@@ -124,6 +124,24 @@ test('more than one file argument is rejected, exit code 2', () => {
   assert.match(stderr, /expected exactly one source file/);
 });
 
+test('keyword used as a variable name: formatted report, exit code 1', () => {
+  const file = tempProgram('create count = 1\ndisplay count + display\n');
+  const { code, stdout, stderr } = omega(file);
+  assert.equal(code, 1);
+  assert.equal(stdout, '');
+  assert.equal(
+    stderr.split(file).join('program.omega'),
+    [
+      "SyntaxError: 'display' is a keyword and cannot be used as a variable name",
+      ' --> program.omega:2:17',
+      '  |',
+      '2 | display count + display',
+      '  |                 ^',
+      '',
+    ].join('\n'),
+  );
+});
+
 // ----- error formatting (unit) -----
 
 test('formatError aligns the caret with the error column', () => {

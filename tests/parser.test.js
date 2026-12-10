@@ -6,7 +6,11 @@ const assert = require('node:assert/strict');
 const { tokenize } = require('../src/lexer/lexer');
 const { parse } = require('../src/parser/parser');
 const { NodeType: N } = require('../src/ast/nodes');
-const { OmegaSyntaxError } = require('../src/errors/errors');
+const {
+  OmegaSyntaxError,
+  OmegaKeywordNameError,
+  OmegaReservedKeywordError,
+} = require('../src/errors/errors');
 
 function parseSource(source) {
   return parse(tokenize(source));
@@ -176,12 +180,46 @@ test('error: missing variable name', () => {
 // Reserved keywords (when, otherwise, repeat, define, return) are covered
 // in reserved-keywords.test.js.
 
-test('error: keyword used as variable name', () => {
-  assertParseError('create display = 5', {
-    message: /Expected a variable name after 'create': 'display' is a keyword/,
-    line: 1,
-    column: 8,
+// Active keywords (create, display) where a variable name belongs give
+// the same kind of error as reserved keywords, worded "is a keyword".
+for (const keyword of ['create', 'display']) {
+  test(`error: '${keyword}' cannot be declared as a variable`, () => {
+    assertParseError(`create ${keyword} = 5`, {
+      message: new RegExp(`^'${keyword}' is a keyword and cannot be used as a variable name$`),
+      line: 1,
+      column: 8,
+    });
   });
+
+  test(`error: '${keyword}' cannot be referenced as a variable`, () => {
+    assertParseError(`display ${keyword}`, {
+      message: new RegExp(`^'${keyword}' is a keyword and cannot be used as a variable name$`),
+      line: 1,
+      column: 9,
+    });
+  });
+}
+
+test('error: keyword-as-name position inside a larger expression on a later line', () => {
+  assertParseError('create a = 1\n  create b = (a + display) * 2', {
+    message: /'display' is a keyword and cannot be used/,
+    line: 2,
+    column: 19,
+  });
+});
+
+test('error: keyword-as-name error class and fields', () => {
+  assert.throws(
+    () => parseSource('create create = 1'),
+    (err) => {
+      assert.ok(err instanceof OmegaKeywordNameError);
+      assert.ok(err instanceof OmegaSyntaxError);
+      assert.ok(!(err instanceof OmegaReservedKeywordError), 'create is not a reserved keyword');
+      assert.equal(err.kind, 'SyntaxError');
+      assert.equal(err.keyword, 'create');
+      return true;
+    },
+  );
 });
 
 test("error: missing '=' in declaration", () => {
@@ -245,10 +283,3 @@ test('error: two values without an operator', () => {
   assertParseError('display 1 2', { message: /Expected end of line .* found number 2/ });
 });
 
-test('error: keyword used in an expression', () => {
-  assertParseError('display create', {
-    message: /Expected an expression but found keyword 'create'/,
-    line: 1,
-    column: 9,
-  });
-});

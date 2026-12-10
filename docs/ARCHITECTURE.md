@@ -91,10 +91,12 @@ Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
   reaches it. Errors therefore come out in source order: in
   `when x > 3`, the parser reports `when` before the lexer's error for
   `>` is reached.
-- Reserved keywords:
-  - at the start of a statement → `OmegaNotImplementedError`
-  - where a variable name belongs (after `create`, or in an expression)
-    → `OmegaReservedKeywordError`
+- Keywords where a variable name belongs (after `create`, or in an
+  expression) → `OmegaKeywordNameError`, or its subclass
+  `OmegaReservedKeywordError` for reserved keywords. Both are built by
+  `keywordNameError()`.
+- A reserved keyword at the start of a statement →
+  `OmegaNotImplementedError`.
 
 ### Runtime environment (`src/runtime/environment.js`)
 
@@ -123,7 +125,8 @@ Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
   ```
   OmegaError
   ├── OmegaSyntaxError              kind "SyntaxError"
-  │   └── OmegaReservedKeywordError kind "SyntaxError"      (+ keyword)
+  │   └── OmegaKeywordNameError     kind "SyntaxError"      (+ keyword)
+  │       └── OmegaReservedKeywordError                     (reserved keywords)
   ├── OmegaNotImplementedError      kind "NotImplementedError" (+ keyword, feature)
   └── OmegaRuntimeError             kind "RuntimeError"
   ```

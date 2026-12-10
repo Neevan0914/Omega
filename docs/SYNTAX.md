@@ -100,8 +100,21 @@ Keywords are lowercase and case-sensitive (`Create` is an ordinary name).
 
 ### Reserved keywords
 
+No keyword can be used as a variable name. An active keyword gives:
+
+```
+create display = 5
+```
+```
+SyntaxError: 'display' is a keyword and cannot be used as a variable name
+ --> program.omega:1:8
+  |
+1 | create display = 5
+  |        ^
+```
+
 Reserved keywords are already part of the language's vocabulary, so they
-**cannot be used as variable names**. Programs written today will keep
+**cannot be used as variable names** either. Programs written today will keep
 working when those features arrive. They are still ordinary text inside
 strings, and only the exact lowercase word is reserved: `whenever`,
 `repeated`, `_return` and `When` are all valid names.
@@ -253,7 +266,7 @@ syntax error anywhere in the file.
 | Malformed number                  | `create x = 3.`, `12abc` |
 | Line doesn't start with a statement keyword | `x = 5`      |
 | Missing name, `=`, or value       | `create = 5`, `create x 5`, `create x =` |
-| Keyword used as a name            | `create display = 1`   |
+| Keyword used as a name            | `create display = 1`, `display create` |
 | Reserved keyword used as a name   | `create when = 1`, `display repeat` |
 | Missing operand                   | `display 1 +`          |
 | Unbalanced parentheses            | `display (1 + 2`, `display 1)` |

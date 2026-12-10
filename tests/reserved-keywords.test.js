@@ -22,6 +22,7 @@ const {
   parseSource,
   OmegaError,
   OmegaSyntaxError,
+  OmegaKeywordNameError,
   OmegaReservedKeywordError,
   OmegaNotImplementedError,
 } = require('../src/omega');
@@ -75,6 +76,7 @@ test('reserved: error records the keyword and is a syntax error', () => {
     () => parseSource('create repeat = 3'),
     (err) => {
       assert.ok(err instanceof OmegaReservedKeywordError);
+      assert.ok(err instanceof OmegaKeywordNameError, 'should also be an OmegaKeywordNameError');
       assert.ok(err instanceof OmegaSyntaxError, 'should also be an OmegaSyntaxError');
       assert.equal(err.kind, 'SyntaxError');
       assert.equal(err.keyword, 'repeat');
