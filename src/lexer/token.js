@@ -37,6 +37,10 @@ const TokenType = Object.freeze({
   // Structure
   NEWLINE: 'NEWLINE',
   EOF: 'EOF',
+
+  // A lexical error deferred to the parser (see Lexer#tokenize). Its
+  // `value` is the OmegaSyntaxError to throw.
+  ERROR: 'ERROR',
 });
 
 /** Keyword spelling → token type. Keywords are case-sensitive. */
@@ -50,16 +54,21 @@ const KEYWORDS = Object.freeze({
   return: TokenType.RETURN,
 });
 
-/** Keywords that exist in the language but are not usable yet. */
-const RESERVED_KEYWORDS = Object.freeze(
-  new Set([
-    TokenType.WHEN,
-    TokenType.OTHERWISE,
-    TokenType.REPEAT,
-    TokenType.DEFINE,
-    TokenType.RETURN,
-  ]),
-);
+/**
+ * Keywords that exist in the language but are not usable yet, mapped to
+ * the (plural) name of the feature each one belongs to. The parser uses
+ * the feature name in "not implemented yet" errors.
+ *
+ * When a feature is implemented, remove its keywords from this map.
+ * @type {ReadonlyMap<string, string>}
+ */
+const RESERVED_KEYWORDS = new Map([
+  [TokenType.WHEN, 'conditional statements'],
+  [TokenType.OTHERWISE, 'conditional statements'],
+  [TokenType.REPEAT, 'loops'],
+  [TokenType.DEFINE, 'function definitions'],
+  [TokenType.RETURN, 'return statements'],
+]);
 
 /** Single-character operators and punctuation → token type. */
 const SINGLE_CHAR_TOKENS = Object.freeze({

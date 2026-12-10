@@ -173,13 +173,15 @@ test('error: missing variable name', () => {
   });
 });
 
+// Reserved keywords (when, otherwise, repeat, define, return) are covered
+// in reserved-keywords.test.js.
+
 test('error: keyword used as variable name', () => {
   assertParseError('create display = 5', {
     message: /Expected a variable name after 'create': 'display' is a keyword/,
     line: 1,
     column: 8,
   });
-  assertParseError('create repeat = 5', { message: /'repeat' is a keyword/ });
 });
 
 test("error: missing '=' in declaration", () => {
@@ -241,14 +243,6 @@ test('error: two statements on one line', () => {
 
 test('error: two values without an operator', () => {
   assertParseError('display 1 2', { message: /Expected end of line .* found number 2/ });
-});
-
-test('error: reserved keyword as statement', () => {
-  assertParseError('when x', {
-    message: /'when' is a reserved keyword that is not supported yet/,
-    line: 1,
-    column: 1,
-  });
 });
 
 test('error: keyword used in an expression', () => {

@@ -18,10 +18,12 @@ const errors = require('./errors/errors');
  * Lex and parse source text into a Program AST without running it.
  * @param {string} source
  * @returns {object} Program node
- * @throws {errors.OmegaSyntaxError}
+ * @throws {errors.OmegaSyntaxError|errors.OmegaNotImplementedError}
  */
 function parseSource(source) {
-  return parse(tokenize(source));
+  // deferErrors: lexical errors surface when the parser reaches them, so
+  // the first problem in source order is the one reported.
+  return parse(tokenize(source, { deferErrors: true }));
 }
 
 /**
@@ -29,7 +31,7 @@ function parseSource(source) {
  * @param {string} source
  * @param {object} [options]
  * @param {(text: string) => void} [options.output]  Receives each displayed line.
- * @throws {errors.OmegaSyntaxError|errors.OmegaRuntimeError}
+ * @throws {errors.OmegaSyntaxError|errors.OmegaNotImplementedError|errors.OmegaRuntimeError}
  */
 function run(source, options = {}) {
   const program = parseSource(source);

@@ -88,22 +88,59 @@ Invalid: `2fast`, `my-name`, `display`
 
 Keywords are lowercase and case-sensitive (`Create` is an ordinary name).
 
-| Keyword     | Status                                   |
-| ----------- | ---------------------------------------- |
-| `create`    | supported: variable declaration          |
-| `display`   | supported: output                        |
-| `when`      | reserved for a future milestone          |
-| `otherwise` | reserved for a future milestone          |
-| `repeat`    | reserved for a future milestone          |
-| `define`    | reserved for a future milestone          |
-| `return`    | reserved for a future milestone          |
+| Keyword     | Status                                              |
+| ----------- | --------------------------------------------------- |
+| `create`    | supported: variable declaration                     |
+| `display`   | supported: output                                   |
+| `when`      | reserved: conditional statements (future milestone) |
+| `otherwise` | reserved: conditional statements (future milestone) |
+| `repeat`    | reserved: loops (future milestone)                  |
+| `define`    | reserved: function definitions (future milestone)   |
+| `return`    | reserved: return statements (future milestone)      |
 
-Reserved keywords cannot be used as variable names, so programs written
-today will keep working when those features arrive. Using one gives:
+### Reserved keywords
+
+Reserved keywords are already part of the language's vocabulary, so they
+**cannot be used as variable names**. Programs written today will keep
+working when those features arrive. They are still ordinary text inside
+strings, and only the exact lowercase word is reserved: `whenever`,
+`repeated`, `_return` and `When` are all valid names.
+
+There are two different errors, depending on where the word appears.
+
+**Where a variable name belongs** (after `create`, or as a value in an
+expression), you get a *reserved keyword* syntax error:
 
 ```
-SyntaxError: 'when' is a reserved keyword that is not supported yet
+create when = 5
+display repeat + 1
 ```
+```
+SyntaxError: 'when' is a reserved keyword and cannot be used as a variable name
+ --> program.omega:1:8
+  |
+1 | create when = 5
+  |        ^
+```
+
+**At the start of a statement** (trying to use the feature), you get a
+*not implemented yet* error:
+
+```
+repeat 3 times:
+  display "hi"
+```
+```
+NotImplementedError: 'repeat' is recognized, but loops are not implemented yet
+ --> program.omega:1:1
+  |
+1 | repeat 3 times:
+  | ^
+```
+
+The not-implemented error is reported even when the rest of the line uses
+syntax OMEGA does not understand yet (such as `>` or `:` above). If an
+earlier line has an error, that one is reported first.
 
 ## Values
 
@@ -201,6 +238,8 @@ SyntaxError: Expected ')' to close '(' opened at line 2, column 13 but found end
   |                   ^
 ```
 
+OMEGA reports the error that comes **first in the source**.
+
 ### Syntax errors
 
 Found before the program runs; **nothing is printed** when there is a
@@ -215,10 +254,23 @@ syntax error anywhere in the file.
 | Line doesn't start with a statement keyword | `x = 5`      |
 | Missing name, `=`, or value       | `create = 5`, `create x 5`, `create x =` |
 | Keyword used as a name            | `create display = 1`   |
+| Reserved keyword used as a name   | `create when = 1`, `display repeat` |
 | Missing operand                   | `display 1 +`          |
 | Unbalanced parentheses            | `display (1 + 2`, `display 1)` |
 | Two statements on one line        | `display 1 display 2`  |
-| Reserved keyword used             | `when x`               |
+
+### Not-implemented errors
+
+Reported as `NotImplementedError`. Like syntax errors, they are found
+before the program runs, so **nothing is printed**.
+
+| Keyword at start of a statement | Message                                                              |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `when`                          | `'when' is recognized, but conditional statements are not implemented yet` |
+| `otherwise`                     | `'otherwise' is recognized, but conditional statements are not implemented yet` |
+| `repeat`                        | `'repeat' is recognized, but loops are not implemented yet`          |
+| `define`                        | `'define' is recognized, but function definitions are not implemented yet` |
+| `return`                        | `'return' is recognized, but return statements are not implemented yet` |
 
 ### Runtime errors
 
@@ -237,5 +289,5 @@ printed.
 | Code | Meaning                                                |
 | ---- | ------------------------------------------------------ |
 | 0    | program ran successfully                               |
-| 1    | syntax or runtime error in the OMEGA program           |
+| 1    | syntax, not-implemented or runtime error in the OMEGA program |
 | 2    | usage error: no file, wrong extension, file not found  |

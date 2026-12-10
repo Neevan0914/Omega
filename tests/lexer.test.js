@@ -229,3 +229,28 @@ test('error: number immediately followed by letters', () => {
 test('error: single quotes are not string delimiters', () => {
   assertLexError("display 'hi'", { message: /Unexpected character '''/, line: 1, column: 9 });
 });
+
+// ----- deferred errors (used by the pipeline) -----
+
+test('deferErrors: a lexical error becomes an ERROR token followed by EOF', () => {
+  const tokens = tokenize('display 1\ndisplay 2 @ 3\ndisplay 4', { deferErrors: true });
+  assert.deepEqual(tokens.map((t) => t.type), [
+    T.DISPLAY, T.NUMBER, T.NEWLINE,
+    T.DISPLAY, T.NUMBER, T.ERROR,
+    T.EOF,
+  ]);
+  const error = tokens[5];
+  assert.ok(error.value instanceof OmegaSyntaxError);
+  assert.match(error.value.message, /Unexpected character '@'/);
+  assert.equal(error.line, 2);
+  assert.equal(error.column, 11);
+});
+
+test('deferErrors: valid source is tokenized exactly as without the option', () => {
+  const source = 'create x = (1 + 2) * 3\ndisplay "x"';
+  assert.deepEqual(tokenize(source, { deferErrors: true }), tokenize(source));
+});
+
+test('without deferErrors the first lexical error is still thrown', () => {
+  assertLexError('display 2 @ 3', { message: /Unexpected character '@'/, line: 1, column: 11 });
+});

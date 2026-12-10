@@ -2,7 +2,11 @@
 
 const { TokenType: T, KEYWORDS, RESERVED_KEYWORDS } = require('../lexer/token');
 const AST = require('../ast/nodes');
-const { OmegaSyntaxError } = require('../errors/errors');
+const {
+  OmegaSyntaxError,
+  OmegaReservedKeywordError,
+  OmegaNotImplementedError,
+} = require('../errors/errors');
 
 /** Every keyword token type (for clearer error messages). */
 const KEYWORD_TYPES = new Set(Object.values(KEYWORDS));
@@ -24,6 +28,11 @@ const KEYWORD_TYPES = new Set(Object.values(KEYWORDS));
  *
  * Binary operators are left-associative; * and / bind tighter than + and -.
  * The parser stops at the first syntax error.
+ *
+ * Reserved keywords (see RESERVED_KEYWORDS in token.js):
+ *   - at the start of a statement   → OmegaNotImplementedError
+ *   - where a variable name belongs → OmegaReservedKeywordError
+ *     (the name after `create`, or a value in an expression)
  */
 class Parser {
   /** @param {import('../lexer/token').Token[]} tokens  Must end with EOF. */
@@ -54,9 +63,11 @@ class Parser {
 
     const token = this.peek();
     if (RESERVED_KEYWORDS.has(token.type)) {
-      throw this.errorAt(
-        token,
-        `'${token.lexeme}' is a reserved keyword that is not supported yet`,
+      throw new OmegaNotImplementedError(
+        token.lexeme,
+        RESERVED_KEYWORDS.get(token.type),
+        token.line,
+        token.column,
       );
     }
     throw this.errorAt(
@@ -143,6 +154,9 @@ class Parser {
       return inner;
     }
 
+    if (RESERVED_KEYWORDS.has(token.type)) {
+      throw this.reservedKeywordError(token);
+    }
     if (KEYWORD_TYPES.has(token.type)) {
       throw this.errorAt(
         token,
@@ -157,6 +171,9 @@ class Parser {
   consumeIdentifier(message) {
     const token = this.peek();
     if (token.type === T.IDENTIFIER) return this.advance();
+    if (RESERVED_KEYWORDS.has(token.type)) {
+      throw this.reservedKeywordError(token);
+    }
     if (KEYWORD_TYPES.has(token.type)) {
       throw this.errorAt(token, `${message}: '${token.lexeme}' is a keyword`);
     }
@@ -193,12 +210,23 @@ class Parser {
     return this.previous();
   }
 
+  /**
+   * The current token. Every lookahead goes through here, so this is where
+   * a lexical error deferred by the lexer (an ERROR token) is thrown: at
+   * the moment the parser reaches it.
+   */
   peek() {
-    return this.tokens[this.current];
+    const token = this.tokens[this.current];
+    if (token.type === T.ERROR) throw token.value;
+    return token;
   }
 
   previous() {
     return this.tokens[this.current - 1];
+  }
+
+  reservedKeywordError(token) {
+    return new OmegaReservedKeywordError(token.lexeme, token.line, token.column);
   }
 
   errorAt(token, message) {

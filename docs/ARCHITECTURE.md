@@ -39,6 +39,7 @@ tests/
   parser.test.js           Parser and AST shape
   interpreter.test.js      Execution semantics, runtime errors, Environment
   cli.test.js              End-to-end runs of src/index.js, error formatting
+  reserved-keywords.test.js  Reserved-keyword and not-implemented errors
 examples/                  Sample .omega programs (used by the CLI tests)
 docs/
   SYNTAX.md                Language reference
@@ -55,9 +56,15 @@ docs/
 - Newlines are significant (they end statements) and become `NEWLINE`
   tokens. Spaces, tabs and `\r` are skipped.
 - Keywords are looked up in `KEYWORDS`. Future keywords (`when`,
-  `otherwise`, `repeat`, `define`, `return`) are already lexed as keywords
-  and listed in `RESERVED_KEYWORDS`.
-- Throws `OmegaSyntaxError` on the first bad character, string or number.
+  `otherwise`, `repeat`, `define`, `return`) are already lexed as keywords.
+  `RESERVED_KEYWORDS` maps each one to the name of its feature
+  (for example `REPEAT → 'loops'`). Remove a keyword from that map when
+  its feature is implemented.
+- On the first bad character, string or number:
+  - `tokenize(source)` throws `OmegaSyntaxError` (the default).
+  - `tokenize(source, { deferErrors: true })` stops instead and emits an
+    `ERROR` token carrying the error, followed by `EOF`. The pipeline
+    (`omega.js`) uses this mode.
 
 ### AST (`src/ast/nodes.js`)
 
@@ -80,6 +87,14 @@ Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
 - Stops at the first error and throws `OmegaSyntaxError` at the
   offending token, with a message naming what it expected and what it
   found.
+- `peek()` throws the error carried by an `ERROR` token when the parser
+  reaches it. Errors therefore come out in source order: in
+  `when x > 3`, the parser reports `when` before the lexer's error for
+  `>` is reached.
+- Reserved keywords:
+  - at the start of a statement → `OmegaNotImplementedError`
+  - where a variable name belongs (after `create`, or in an expression)
+    → `OmegaReservedKeywordError`
 
 ### Runtime environment (`src/runtime/environment.js`)
 
@@ -103,8 +118,15 @@ Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
 
 ### Errors (`src/errors/errors.js`)
 
-- `OmegaError` (base) → `OmegaSyntaxError`, `OmegaRuntimeError`. Each
-  has `kind`, `message`, `line`, `column`.
+- Hierarchy (each has `kind`, `message`, `line`, `column`):
+
+  ```
+  OmegaError
+  ├── OmegaSyntaxError              kind "SyntaxError"
+  │   └── OmegaReservedKeywordError kind "SyntaxError"      (+ keyword)
+  ├── OmegaNotImplementedError      kind "NotImplementedError" (+ keyword, feature)
+  └── OmegaRuntimeError             kind "RuntimeError"
+  ```
 - `formatError(error, source, filename)` renders the error with the
   source line and a caret. Only the CLI calls it; the core stages throw
   structured errors and never print.
@@ -124,7 +146,9 @@ Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
 A typical language feature touches the stages in pipeline order:
 
 1. **Lexer**: new token types or keywords (`token.js`), and scanning
-   logic if needed (`lexer.js`). Add lexer tests.
+   logic if needed (`lexer.js`). Add lexer tests. If the feature uses a
+   reserved keyword, remove that keyword from `RESERVED_KEYWORDS` and
+   update `tests/reserved-keywords.test.js`.
 2. **AST**: add the node type and builder (`nodes.js`).
 3. **Parser**: add or extend a grammar rule, and update the grammar
    comment. Add parser tests, including error cases.

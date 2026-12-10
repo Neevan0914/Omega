@@ -45,13 +45,32 @@ class Lexer {
     this.startColumn = 1;
   }
 
-  /** @returns {Token[]} */
-  tokenize() {
+  /**
+   * @param {object} [options]
+   * @param {boolean} [options.deferErrors=false]
+   *   false: throw the first lexical error immediately.
+   *   true:  stop at the first lexical error and emit an ERROR token
+   *          (carrying the OmegaSyntaxError as its value) followed by EOF.
+   *          The parser throws the error only when it reaches that token,
+   *          so errors are reported in source order. For example, in
+   *          `when x > 3` the parser reports `when` before the lexer's
+   *          complaint about `>` is ever seen.
+   * @returns {Token[]}
+   */
+  tokenize(options = {}) {
+    const { deferErrors = false } = options;
+
     while (!this.isAtEnd()) {
       this.start = this.current;
       this.startLine = this.line;
       this.startColumn = this.column;
-      this.scanToken();
+      try {
+        this.scanToken();
+      } catch (err) {
+        if (!deferErrors || !(err instanceof OmegaSyntaxError)) throw err;
+        this.tokens.push(new Token(TokenType.ERROR, '', err, err.line, err.column));
+        break;
+      }
     }
     this.tokens.push(new Token(TokenType.EOF, '', null, this.line, this.column));
     return this.tokens;
@@ -196,10 +215,11 @@ class Lexer {
 /**
  * Convenience wrapper: tokenize a whole source string.
  * @param {string} source
+ * @param {object} [options]  See Lexer#tokenize.
  * @returns {Token[]}
  */
-function tokenize(source) {
-  return new Lexer(source).tokenize();
+function tokenize(source, options) {
+  return new Lexer(source).tokenize(options);
 }
 
 module.exports = { Lexer, tokenize };

@@ -31,6 +31,46 @@ class OmegaSyntaxError extends OmegaError {
   }
 }
 
+/**
+ * Raised when a reserved keyword (one kept for a future feature) appears
+ * where a variable name is expected, e.g. `create when = 1` or
+ * `display repeat`. It is a syntax error: the program is not valid OMEGA.
+ */
+class OmegaReservedKeywordError extends OmegaSyntaxError {
+  /**
+   * @param {string} keyword  The reserved word as written.
+   */
+  constructor(keyword, line, column) {
+    super(`'${keyword}' is a reserved keyword and cannot be used as a variable name`, line, column);
+    this.name = 'OmegaReservedKeywordError';
+    this.keyword = keyword;
+  }
+}
+
+/**
+ * Raised when a program uses a language feature that OMEGA recognises but
+ * does not implement yet, e.g. a statement starting with `when`.
+ * Reported before the program runs, like a syntax error, but with its own
+ * kind so users can tell "not valid" apart from "not available yet".
+ */
+class OmegaNotImplementedError extends OmegaError {
+  /**
+   * @param {string} keyword  The keyword that introduces the feature.
+   * @param {string} feature  Plural feature name, e.g. "conditional statements".
+   */
+  constructor(keyword, feature, line, column) {
+    super(
+      'NotImplementedError',
+      `'${keyword}' is recognized, but ${feature} are not implemented yet`,
+      line,
+      column,
+    );
+    this.name = 'OmegaNotImplementedError';
+    this.keyword = keyword;
+    this.feature = feature;
+  }
+}
+
 /** Raised by the interpreter when a valid program fails while running. */
 class OmegaRuntimeError extends OmegaError {
   constructor(message, line, column) {
@@ -81,6 +121,8 @@ function formatError(error, source, filename) {
 module.exports = {
   OmegaError,
   OmegaSyntaxError,
+  OmegaReservedKeywordError,
+  OmegaNotImplementedError,
   OmegaRuntimeError,
   formatError,
 };
