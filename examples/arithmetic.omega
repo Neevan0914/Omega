@@ -1,0 +1,13 @@
+create price = 12.5
+create quantity = 4
+create discount = 5
+
+create subtotal = price * quantity
+create total = subtotal - discount
+
+display "Subtotal:"
+display subtotal
+display "Total:"
+display total
+display (subtotal - discount) / 3
+display -total + 100

@@ -1,0 +1,2 @@
+create count = 3
+display count + missing

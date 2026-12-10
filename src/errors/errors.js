@@ -66,7 +66,8 @@ function formatError(error, source, filename) {
 
   const lineLabel = String(error.line);
   const gutter = ' '.repeat(lineLabel.length);
-  const caretPad = ' '.repeat(Math.max(0, error.column - 1));
+  // Keep tabs from the source line so the caret lines up in any terminal.
+  const caretPad = sourceLine.slice(0, Math.max(0, error.column - 1)).replace(/[^\t]/g, ' ');
 
   return [
     header,

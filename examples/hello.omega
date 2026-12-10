@@ -1,0 +1,5 @@
+create name = "OMEGA"
+create number = 10
+create result = number * 5
+display name
+display result
