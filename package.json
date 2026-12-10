@@ -8,11 +8,70 @@
   },
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test"
+    "test": "node --test",
+    "desktop": "electron desktop/main.js",
+    "test:desktop": "node desktop/e2e/app.e2e.js",
+    "dist:win": "electron-builder --win",
+    "dist:linux": "electron-builder --linux"
   },
   "engines": {
     "node": ">=18"
   },
   "license": "MIT",
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.0"
+  },
+  "author": "OMEGA Project",
+  "build": {
+    "appId": "dev.omega.lang",
+    "productName": "OMEGA",
+    "extraMetadata": {
+      "main": "desktop/main.js"
+    },
+    "directories": {
+      "output": "dist",
+      "buildResources": "desktop/build"
+    },
+    "files": [
+      "package.json",
+      "src/**/*",
+      "examples/**/*",
+      "desktop/**/*",
+      "!desktop/e2e/**"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "omega",
+        "name": "OMEGA program",
+        "description": "OMEGA program",
+        "role": "Editor"
+      }
+    ],
+    "win": {
+      "target": [
+        "portable",
+        "nsis"
+      ],
+      "icon": "desktop/build/icon.png"
+    },
+    "portable": {
+      "artifactName": "OMEGA-${version}-portable.exe"
+    },
+    "nsis": {
+      "artifactName": "OMEGA-Setup-${version}.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "icon": "desktop/build/icon.png",
+      "category": "Development"
+    }
+  }
 }

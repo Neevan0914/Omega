@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+    />
+    <title>OMEGA</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="toolbar">
+      <div class="brand" aria-label="OMEGA">
+        <span class="brand-mark">Ω</span>
+        <span class="brand-name">OMEGA</span>
+      </div>
+
+      <div class="toolbar-group">
+        <button id="btn-new" class="btn" title="New (Ctrl+N)">New</button>
+        <button id="btn-open" class="btn" title="Open… (Ctrl+O)">Open</button>
+        <button id="btn-save" class="btn" title="Save (Ctrl+S)">Save</button>
+      </div>
+
+      <div class="toolbar-group">
+        <button id="btn-run" class="btn btn-run" title="Run (F5 or Ctrl+Enter)">
+          <span class="btn-icon" aria-hidden="true">▶</span> Run
+        </button>
+        <button id="btn-stop" class="btn btn-stop" title="Stop (Shift+F5)" disabled>
+          <span class="btn-icon" aria-hidden="true">■</span> Stop
+        </button>
+      </div>
+    </header>
+
+    <main id="workspace" class="workspace">
+      <section class="pane editor-pane" aria-label="Editor">
+        <div class="pane-header">
+          <span id="file-name" class="file-name">untitled.omega</span>
+          <span id="dirty-mark" class="dirty-mark" title="Unsaved changes" hidden>●</span>
+        </div>
+        <div class="editor">
+          <div class="gutter" aria-hidden="true"><pre id="gutter"></pre></div>
+          <div class="code-area">
+            <div id="layer" class="layer" aria-hidden="true">
+              <div id="error-line" class="error-line" hidden></div>
+              <pre id="highlight" class="highlight"></pre>
+            </div>
+            <textarea
+              id="code"
+              class="code"
+              wrap="off"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+              aria-label="OMEGA program"
+            ></textarea>
+          </div>
+        </div>
+      </section>
+
+      <div
+        id="splitter"
+        class="splitter"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize output panel"
+        tabindex="0"
+      ></div>
+
+      <section class="pane output-pane" aria-label="Output">
+        <div class="pane-header">
+          <span>Output</span>
+          <span id="run-status" class="run-status" aria-live="polite"></span>
+          <span class="spacer"></span>
+          <button id="btn-clear" class="btn btn-small" title="Clear output">Clear</button>
+        </div>
+        <div id="output" class="output" tabindex="0"></div>
+      </section>
+    </main>
+
+    <footer class="status-bar">
+      <span id="status-message"></span>
+      <span class="spacer"></span>
+      <span id="cursor-position">Ln 1, Col 1</span>
+      <span id="version"></span>
+    </footer>
+
+    <script src="text-tools.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

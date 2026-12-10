@@ -40,10 +40,14 @@ tests/
   interpreter.test.js      Execution semantics, runtime errors, Environment
   cli.test.js              End-to-end runs of src/index.js, error formatting
   reserved-keywords.test.js  Reserved-keyword and not-implemented errors
+  desktop.test.js          Desktop app: program runner, editor text helpers
+  fixtures/                Worker scripts used by desktop.test.js
+desktop/                   Desktop app (Electron), see docs/DESKTOP.md
 examples/                  Sample .omega programs (used by the CLI tests)
 docs/
   SYNTAX.md                Language reference
   ARCHITECTURE.md          This file
+  DESKTOP.md               The desktop app
 ```
 
 ## Modules
@@ -168,6 +172,14 @@ Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
   and sets `process.exitCode`.
 - OMEGA errors are formatted and give exit code 1. Any other exception is
   rethrown with its stack trace, since it means a bug in OMEGA.
+
+### Desktop app (`desktop/`)
+
+A second host for the same pipeline, next to the CLI. It runs programs
+through `run()` and `formatError()` in a worker thread and reads the
+keyword list from `token.js` for highlighting, so it needs no changes
+when the language grows (unless a feature adds new token kinds worth
+highlighting). Details in [DESKTOP.md](DESKTOP.md).
 
 ## Adding a feature
 
