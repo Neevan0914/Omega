@@ -1,0 +1,6 @@
+# Keep text files with LF line endings on every platform (including
+# Windows checkouts) so examples and tests behave the same everywhere.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.exe binary

@@ -50,6 +50,20 @@ npm run desktop
 needed for the desktop app. The command-line interpreter still needs no
 installation.
 
+## Downloading a ready-made Windows `.exe`
+
+Every push builds the app on a Windows machine with GitHub Actions
+(`.github/workflows/windows-build.yml`), runs all tests there, and keeps
+the results for 30 days:
+
+1. Open the repository on GitHub and go to the **Actions** tab.
+2. Choose **Windows build**, then the newest run with a green check.
+3. Under **Artifacts** at the bottom, download **OMEGA-portable-exe** or
+   **OMEGA-installer-exe** (you must be signed in to GitHub).
+4. Unzip the download to get the `.exe`.
+
+To build without pushing, use **Run workflow** on the same page.
+
 ## Building the Windows `.exe`
 
 ```bash

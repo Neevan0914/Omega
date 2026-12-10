@@ -11,8 +11,8 @@
     "test": "node --test",
     "desktop": "electron desktop/main.js",
     "test:desktop": "node desktop/e2e/app.e2e.js",
-    "dist:win": "electron-builder --win",
-    "dist:linux": "electron-builder --linux"
+    "dist:win": "electron-builder --win --publish never",
+    "dist:linux": "electron-builder --linux --publish never"
   },
   "engines": {
     "node": ">=18"
