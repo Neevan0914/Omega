@@ -97,6 +97,50 @@ class OmegaRuntimeError extends OmegaError {
 }
 
 /**
+ * Approximate number of terminal cells a character occupies: 0 for
+ * combining marks and invisible format characters, 2 for wide characters
+ * (CJK and emoji), 1 otherwise. This covers the common ranges of Unicode's
+ * East Asian Width property; it is only used to place the caret.
+ */
+function displayWidth(ch) {
+  if (/[\p{Mn}\p{Me}\p{Cf}]/u.test(ch)) return 0;
+  const cp = ch.codePointAt(0);
+  const wide =
+    (cp >= 0x1100 && cp <= 0x115f) || // Hangul Jamo
+    (cp >= 0x2e80 && cp <= 0x303e) || // CJK radicals, punctuation
+    (cp >= 0x3041 && cp <= 0x33ff) || // Kana, CJK symbols
+    (cp >= 0x3400 && cp <= 0x4dbf) || // CJK Extension A
+    (cp >= 0x4e00 && cp <= 0x9fff) || // CJK Unified Ideographs
+    (cp >= 0xa000 && cp <= 0xa4cf) || // Yi
+    (cp >= 0xac00 && cp <= 0xd7a3) || // Hangul syllables
+    (cp >= 0xf900 && cp <= 0xfaff) || // CJK compatibility ideographs
+    (cp >= 0xfe30 && cp <= 0xfe4f) || // CJK compatibility forms
+    (cp >= 0xff00 && cp <= 0xff60) || // Fullwidth forms
+    (cp >= 0xffe0 && cp <= 0xffe6) ||
+    (cp >= 0x1f300 && cp <= 0x1f64f) || // Emoji: symbols, emoticons
+    (cp >= 0x1f680 && cp <= 0x1f6ff) || // Emoji: transport, map
+    (cp >= 0x1f900 && cp <= 0x1faff) || // Emoji: supplemental
+    (cp >= 0x20000 && cp <= 0x3fffd); // CJK Extensions B and later
+  return wide ? 2 : 1;
+}
+
+/**
+ * Whitespace that puts the caret under `column` (1-based, counted in
+ * characters) of `line`. Tabs are copied so the caret lines up whatever
+ * the terminal's tab width.
+ */
+function caretPadding(line, column) {
+  let padding = '';
+  let current = 1;
+  for (const ch of line) {
+    if (current >= column) break;
+    padding += ch === '\t' ? '\t' : ' '.repeat(displayWidth(ch));
+    current += 1;
+  }
+  return padding;
+}
+
+/**
  * Render an OmegaError as a multi-line report that shows the location and
  * the offending source line with a caret under the error column:
  *
@@ -115,7 +159,8 @@ function formatError(error, source, filename) {
   const header = `${error.kind}: ${error.message}`;
   const where = `${filename ? filename + ':' : 'line '}${error.line}:${error.column}`;
 
-  const lines = source.split(/\r?\n/);
+  // A leading byte order mark is not part of the program (the lexer skips it).
+  const lines = source.replace(/^\uFEFF/, '').split(/\r?\n/);
   const sourceLine = lines[error.line - 1];
   if (sourceLine === undefined) {
     return `${header}\n  --> ${where}`;
@@ -123,8 +168,7 @@ function formatError(error, source, filename) {
 
   const lineLabel = String(error.line);
   const gutter = ' '.repeat(lineLabel.length);
-  // Keep tabs from the source line so the caret lines up in any terminal.
-  const caretPad = sourceLine.slice(0, Math.max(0, error.column - 1)).replace(/[^\t]/g, ' ');
+  const caretPad = caretPadding(sourceLine, error.column);
 
   return [
     header,

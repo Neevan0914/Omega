@@ -34,27 +34,36 @@ Options:
  * @returns {number} exit code
  */
 function main(args, io) {
-  if (args.length === 0) {
-    io.stderr(USAGE);
-    return ExitCode.USAGE_ERROR;
-  }
+  // Anything starting with '-' is an option, wherever it appears.
+  const options = args.filter(isOption);
+  const files = args.filter((arg) => !isOption(arg));
 
-  if (args[0] === '-h' || args[0] === '--help') {
+  if (options.some((option) => option === '-h' || option === '--help')) {
     io.stdout(USAGE);
     return ExitCode.OK;
   }
 
-  if (args[0] === '-v' || args[0] === '--version') {
+  if (options.some((option) => option === '-v' || option === '--version')) {
     io.stdout(`OMEGA ${version}`);
     return ExitCode.OK;
   }
 
-  if (args.length > 1) {
-    io.stderr(`Error: expected exactly one source file, got ${args.length} arguments\n\n${USAGE}`);
+  if (options.length > 0) {
+    io.stderr(`Error: unknown option '${options[0]}'\n\n${USAGE}`);
     return ExitCode.USAGE_ERROR;
   }
 
-  const filePath = args[0];
+  if (files.length === 0) {
+    io.stderr(USAGE);
+    return ExitCode.USAGE_ERROR;
+  }
+
+  if (files.length > 1) {
+    io.stderr(`Error: expected exactly one source file, got ${files.length}\n\n${USAGE}`);
+    return ExitCode.USAGE_ERROR;
+  }
+
+  const filePath = files[0];
 
   if (path.extname(filePath) !== SOURCE_EXTENSION) {
     io.stderr(`Error: OMEGA source files must end in '${SOURCE_EXTENSION}': ${filePath}`);
@@ -81,6 +90,11 @@ function main(args, io) {
   }
 
   return ExitCode.OK;
+}
+
+/** True for a command-line option such as `-h` or `--version`. */
+function isOption(arg) {
+  return arg.length > 1 && arg.startsWith('-');
 }
 
 module.exports = { main, ExitCode };

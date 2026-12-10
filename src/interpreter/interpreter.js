@@ -110,10 +110,33 @@ class Interpreter {
     }
   }
 
+  /**
+   * Evaluate a chain of binary operators such as `1 + 2 - 3 * 4`.
+   *
+   * Operators are left-associative, so a long chain is a tree that leans
+   * left. Walking down its left side in a loop (instead of recursing into
+   * `node.left`) keeps the call stack shallow however long the chain is.
+   * Operands are still evaluated left to right.
+   */
   evaluateBinary(node, env) {
-    const left = this.evaluate(node.left, env);
-    const right = this.evaluate(node.right, env);
+    const chain = [];
+    let leftmost = node;
+    while (leftmost.type === N.BinaryExpression) {
+      chain.push(leftmost);
+      leftmost = leftmost.left;
+    }
 
+    let value = this.evaluate(leftmost, env);
+    for (let i = chain.length - 1; i >= 0; i -= 1) {
+      const operation = chain[i];
+      const right = this.evaluate(operation.right, env);
+      value = this.applyBinary(operation, value, right);
+    }
+    return value;
+  }
+
+  /** Apply one binary operator node to already-evaluated operands. */
+  applyBinary(node, left, right) {
     // Milestone 1 arithmetic is defined for numbers only.
     if (typeof left !== 'number' || typeof right !== 'number') {
       throw new OmegaRuntimeError(
@@ -124,21 +147,36 @@ class Interpreter {
       );
     }
 
+    let result;
     switch (node.operator) {
       case '+':
-        return left + right;
+        result = left + right;
+        break;
       case '-':
-        return left - right;
+        result = left - right;
+        break;
       case '*':
-        return left * right;
+        result = left * right;
+        break;
       case '/':
         if (right === 0) {
           throw new OmegaRuntimeError('Division by zero', node.line, node.column);
         }
-        return left / right;
+        result = left / right;
+        break;
       default:
         throw new Error(`Internal error: unknown binary operator '${node.operator}'`);
     }
+
+    // Operands are always finite, so a non-finite result means overflow.
+    if (!Number.isFinite(result)) {
+      throw new OmegaRuntimeError(
+        `Result of '${node.operator}' is too large to represent`,
+        node.line,
+        node.column,
+      );
+    }
+    return result;
   }
 }
 
@@ -151,10 +189,30 @@ function typeName(value) {
 
 /** Text shown by `display` for a runtime value. */
 function stringify(value) {
-  if (typeof value === 'number') {
-    return Object.is(value, -0) ? '0' : String(value);
-  }
+  if (typeof value === 'number') return formatNumber(value);
   return String(value);
 }
 
-module.exports = { Interpreter, stringify };
+/**
+ * Plain decimal text for a finite number, never exponent notation, so
+ * every displayed number is also a valid OMEGA number literal (apart from
+ * a leading '-'). Uses the same shortest digits that round-trip as
+ * JavaScript's String(), only moving the decimal point:
+ *   1e+23 → "100000000000000000000000"   1.5e-7 → "0.00000015"
+ */
+function formatNumber(value) {
+  if (Object.is(value, -0)) return '0';
+  const text = String(value);
+  const match = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(text);
+  if (!match) return text;
+
+  const [, sign, firstDigit, fraction = '', exponent] = match;
+  const digits = firstDigit + fraction;
+  const point = 1 + Number(exponent); // decimal point position within `digits`
+
+  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`;
+  if (point >= digits.length) return `${sign}${digits}${'0'.repeat(point - digits.length)}`;
+  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
+}
+
+module.exports = { Interpreter, stringify, formatNumber };

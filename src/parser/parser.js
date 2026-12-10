@@ -13,6 +13,13 @@ const {
 const KEYWORD_TYPES = new Set(Object.values(KEYWORDS));
 
 /**
+ * Maximum nesting of parentheses and unary '-' in one expression. The
+ * parser and interpreter recurse once per level, so without a limit a
+ * deeply nested expression would overflow the JavaScript call stack.
+ */
+const MAX_NESTING_DEPTH = 256;
+
+/**
  * Recursive-descent parser: turns a token list into an AST.
  *
  * Grammar (milestone 1). Each rule maps to one method below.
@@ -28,7 +35,8 @@ const KEYWORD_TYPES = new Set(Object.values(KEYWORDS));
  *   primary        → NUMBER | STRING | IDENTIFIER | "(" expression ")"
  *
  * Binary operators are left-associative; * and / bind tighter than + and -.
- * The parser stops at the first syntax error.
+ * The parser stops at the first syntax error. Parentheses and unary '-'
+ * may be nested at most MAX_NESTING_DEPTH levels deep.
  *
  * Keywords where a variable name belongs (the name after `create`, or a
  * value in an expression):
@@ -42,6 +50,7 @@ class Parser {
   constructor(tokens) {
     this.tokens = tokens;
     this.current = 0;
+    this.depth = 0; // current nesting of parentheses and unary '-'
   }
 
   /** @returns {object} Program node */
@@ -131,7 +140,9 @@ class Parser {
   unary() {
     if (this.match(T.MINUS)) {
       const operator = this.previous();
+      this.enterNesting(operator);
       const operand = this.unary();
+      this.depth -= 1;
       return AST.UnaryExpression(operator.lexeme, operand, operator);
     }
     return this.primary();
@@ -145,6 +156,7 @@ class Parser {
     if (this.match(T.IDENTIFIER)) return AST.Identifier(token.lexeme, token);
 
     if (this.match(T.LEFT_PAREN)) {
+      this.enterNesting(token);
       const inner = this.expression();
       if (!this.check(T.RIGHT_PAREN)) {
         throw this.errorAt(
@@ -154,6 +166,7 @@ class Parser {
         );
       }
       this.advance();
+      this.depth -= 1;
       return inner;
     }
 
@@ -161,6 +174,18 @@ class Parser {
       throw this.keywordNameError(token);
     }
     throw this.errorAt(token, `Expected an expression but found ${describe(token)}`);
+  }
+
+  /** Count one more level of nesting, opened by `token`. */
+  enterNesting(token) {
+    this.depth += 1;
+    if (this.depth > MAX_NESTING_DEPTH) {
+      throw this.errorAt(
+        token,
+        `Expression is nested too deeply: at most ${MAX_NESTING_DEPTH} levels of ` +
+          `parentheses and '-' are allowed`,
+      );
+    }
   }
 
   // ----- token helpers -----
@@ -258,4 +283,4 @@ function parse(tokens) {
   return new Parser(tokens).parse();
 }
 
-module.exports = { Parser, parse };
+module.exports = { Parser, parse, MAX_NESTING_DEPTH };

@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { tokenize } = require('../src/lexer/lexer');
-const { parse } = require('../src/parser/parser');
+const { parse, MAX_NESTING_DEPTH } = require('../src/parser/parser');
 const { NodeType: N } = require('../src/ast/nodes');
 const {
   OmegaSyntaxError,
@@ -283,3 +283,56 @@ test('error: two values without an operator', () => {
   assertParseError('display 1 2', { message: /Expected end of line .* found number 2/ });
 });
 
+
+// ----- nesting limit -----
+
+test('the nesting limit is 256', () => {
+  assert.equal(MAX_NESTING_DEPTH, 256);
+});
+
+test('parentheses nested up to the limit are allowed', () => {
+  const n = MAX_NESTING_DEPTH;
+  assert.equal(show(parseExpr(`${'('.repeat(n)}1${')'.repeat(n)}`)), '1');
+});
+
+test('error: parentheses nested beyond the limit, at the first paren past it', () => {
+  const n = MAX_NESTING_DEPTH + 1;
+  assertParseError(`display ${'('.repeat(n)}1${')'.repeat(n)}`, {
+    message: /^Expression is nested too deeply: at most 256 levels of parentheses and '-' are allowed$/,
+    line: 1,
+    column: 8 + n, // "display " is 8 characters
+  });
+});
+
+test('error: thousands of nested parentheses fail cleanly, not with a stack overflow', () => {
+  const n = 5000;
+  assertParseError(`display ${'('.repeat(n)}1${')'.repeat(n)}`, { message: /nested too deeply/ });
+});
+
+test('unary minus counts towards the limit', () => {
+  const n = MAX_NESTING_DEPTH;
+  assert.equal(parseExpr(`${'-'.repeat(n)}1`).type, N.UnaryExpression);
+  assertParseError(`display ${'-'.repeat(n + 1)}1`, {
+    message: /nested too deeply/,
+    line: 1,
+    column: 9 + n,
+  });
+  assertParseError(`display ${'-'.repeat(20000)}1`, { message: /nested too deeply/ });
+});
+
+test('parentheses and unary minus count together', () => {
+  const half = MAX_NESTING_DEPTH / 2;
+  const ok = `${'-('.repeat(half)}1${')'.repeat(half)}`;
+  assert.doesNotThrow(() => parseExpr(ok));
+  assertParseError(`display -${ok}`, { message: /nested too deeply/ });
+});
+
+test('depth is per nesting, not per expression: many sibling groups are fine', () => {
+  const groups = Array.from({ length: 2000 }, () => '(-1)').join(' + ');
+  assert.doesNotThrow(() => parseExpr(groups));
+});
+
+test('long operator chains are not limited (they are loops, not nesting)', () => {
+  const expr = parseExpr(`1${' + 1'.repeat(50000)}`);
+  assert.equal(expr.type, N.BinaryExpression);
+});

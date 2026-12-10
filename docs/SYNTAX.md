@@ -6,7 +6,10 @@ listed here is not part of the language yet.
 ## Source files
 
 - OMEGA programs are UTF-8 text files with the extension **`.omega`**.
-- Run a program with:
+  A byte order mark (BOM) at the start of the file, which some editors
+  add, is ignored.
+- Run a program with (options `-h`/`--help` and `-v`/`--version` may go
+  before or after the file name; any other option is an error):
 
   ```
   node src/index.js path/to/program.omega
@@ -71,7 +74,7 @@ How values are printed:
 
 | Value  | Printed as                                   | Example                      |
 | ------ | -------------------------------------------- | ---------------------------- |
-| number | shortest decimal form; no trailing `.0`      | `50`, `3.5`, `0.25`, `-4`    |
+| number | plain decimal, never exponent notation; no trailing `.0` | `50`, `3.5`, `0.25`, `-4`, `100000000000000000000000`, `0.0000001` |
 | string | its characters, without quotes               | `OMEGA`                      |
 
 ## Names (identifiers)
@@ -167,7 +170,11 @@ OMEGA milestone 1 has two kinds of values: **numbers** and **strings**.
   either; write `0.5`.
 - There is no exponent notation (`1e3`) and no separators (`1_000`).
 - Negative numbers are written with unary minus: `-5`.
-- All numbers are double-precision floating point.
+- All numbers are double-precision floating point. Very small literals
+  round to `0`; a literal too large to store (beyond about 1.8 × 10³⁰⁸)
+  is a syntax error.
+- Decimal fractions are approximate, as in most languages:
+  `display 0.1 + 0.2` prints `0.30000000000000004`.
 
 ### String literals
 
@@ -215,6 +222,13 @@ display 3 - -2           # 5
 (The `#` notes above are explanations for this document. OMEGA does not
 have comments yet.)
 
+### Nesting limit
+
+Parentheses and unary `-` can be nested at most **256 levels** deep
+within one expression, for example `((((1))))` is 4 levels and `--1` is
+2. Going deeper is a syntax error. Long chains of operators such as
+`1 + 2 + 3 + …` are not nesting and have no limit.
+
 ### Arithmetic rules
 
 - `+ - * /` and unary `-` work on **numbers only**. Using them with a
@@ -222,6 +236,8 @@ have comments yet.)
   milestone 1.)
 - `/` is true division: `7 / 2` is `3.5`.
 - Dividing by zero is a runtime error.
+- A result too large to store (beyond about 1.8 × 10³⁰⁸) is a runtime
+  error. OMEGA never produces `Infinity` or `NaN`.
 
 ## Grammar
 
@@ -241,7 +257,8 @@ primary        → NUMBER | STRING | IDENTIFIER | "(" expression ")"
 
 OMEGA reports the first error it finds and stops. Every error shows its
 kind, a message, the file, line and column, and the source line with a
-caret under the problem:
+caret under the problem. Lines and columns start at 1, and columns count
+characters, so an emoji or an accented letter is one column:
 
 ```
 SyntaxError: Expected ')' to close '(' opened at line 2, column 13 but found end of line
@@ -261,9 +278,12 @@ syntax error anywhere in the file.
 | Situation                         | Example                |
 | --------------------------------- | ---------------------- |
 | Unknown character                 | `display 5 @ 2`        |
+| Invisible character (shown by code, e.g. `U+00A0 (no-break space)`) | a pasted non-breaking space |
+| Curly quotes instead of `"`       | `display “hi”`         |
 | Unterminated string               | `display "hello`       |
 | Unknown escape in string          | `display "a\q"`        |
 | Malformed number                  | `create x = 3.`, `12abc` |
+| Number too large to store         | a literal with 400 digits |
 | Line doesn't start with a statement keyword | `x = 5`      |
 | Missing name, `=`, or value       | `create = 5`, `create x 5`, `create x =` |
 | Keyword used as a name            | `create display = 1`, `display create` |
@@ -271,6 +291,7 @@ syntax error anywhere in the file.
 | Missing operand                   | `display 1 +`          |
 | Unbalanced parentheses            | `display (1 + 2`, `display 1)` |
 | Two statements on one line        | `display 1 display 2`  |
+| Nested more than 256 levels       | `display ((((…1…))))`  |
 
 ### Not-implemented errors
 
@@ -296,6 +317,7 @@ printed.
 | Variable declared twice           | `create x = 1` then `create x = 2` |
 | Arithmetic on a string            | `display "a" + 1`                |
 | Division by zero                  | `display 10 / 0`                 |
+| Result too large to store         | `display big * big` (big = 10²⁰⁰) |
 
 ### Command-line exit codes
 
@@ -303,4 +325,4 @@ printed.
 | ---- | ------------------------------------------------------ |
 | 0    | program ran successfully                               |
 | 1    | syntax, not-implemented or runtime error in the OMEGA program |
-| 2    | usage error: no file, wrong extension, file not found  |
+| 2    | usage error: no file, unknown option, more than one file, wrong extension, file not found |

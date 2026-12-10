@@ -11,6 +11,43 @@ const STRING_ESCAPES = Object.freeze({
   t: '\t',
 });
 
+/** Byte order mark some editors put at the start of UTF-8 files. */
+const BYTE_ORDER_MARK = 0xfeff;
+
+/** Names for characters that are invisible or look like a plain space. */
+const CHARACTER_NAMES = Object.freeze({
+  0x000b: 'vertical tab',
+  0x000c: 'form feed',
+  0x00a0: 'no-break space',
+  0x00ad: 'soft hyphen',
+  0x200b: 'zero-width space',
+  0x200c: 'zero-width non-joiner',
+  0x200d: 'zero-width joiner',
+  0x2028: 'line separator',
+  0x2029: 'paragraph separator',
+  0x202f: 'narrow no-break space',
+  0x2060: 'word joiner',
+  0x3000: 'ideographic space',
+  0xfeff: 'byte order mark',
+});
+
+/** Typographic double quotes, often pasted in from word processors. */
+const CURLY_DOUBLE_QUOTES = new Set(['\u201c', '\u201d', '\u201e', '\u201f']);
+
+/**
+ * Show a character in an error message. Visible characters are quoted;
+ * whitespace, control and other invisible characters are shown by code
+ * point (and name, if known) so the user can tell what is there.
+ *   'é'   '😀'   U+00A0 (no-break space)   U+0007
+ */
+function describeCharacter(ch) {
+  const codePoint = ch.codePointAt(0);
+  if (!/[\p{White_Space}\p{C}]/u.test(ch)) return `'${ch}'`;
+  const code = 'U+' + codePoint.toString(16).toUpperCase().padStart(4, '0');
+  const name = CHARACTER_NAMES[codePoint];
+  return name ? `${code} (${name})` : code;
+}
+
 function isDigit(ch) {
   return ch >= '0' && ch <= '9';
 }
@@ -29,6 +66,9 @@ function isIdentifierPart(ch) {
  * Newlines are significant (they end statements) and are emitted as
  * NEWLINE tokens. Spaces, tabs and carriage returns are skipped. The token
  * list always ends with a single EOF token.
+ *
+ * Columns count Unicode characters (code points), not UTF-16 units, so an
+ * emoji is one column. A byte order mark at the very start is ignored.
  */
 class Lexer {
   /** @param {string} source */
@@ -36,8 +76,12 @@ class Lexer {
     this.source = source;
     this.tokens = [];
 
-    this.start = 0; // index of the first character of the current token
-    this.current = 0; // index of the character about to be read
+    // Skip a leading byte order mark; it is not part of the program and
+    // does not take up a column.
+    const begin = source.charCodeAt(0) === BYTE_ORDER_MARK ? 1 : 0;
+
+    this.start = begin; // index of the first character of the current token
+    this.current = begin; // index of the character about to be read
     this.line = 1;
     this.column = 1; // column of `current`
 
@@ -110,7 +154,19 @@ class Lexer {
       return;
     }
 
-    throw this.error(`Unexpected character '${ch}'`, this.startLine, this.startColumn);
+    if (CURLY_DOUBLE_QUOTES.has(ch)) {
+      throw this.error(
+        `Unexpected character '${ch}': strings must use straight double quotes (")`,
+        this.startLine,
+        this.startColumn,
+      );
+    }
+
+    throw this.error(
+      `Unexpected character ${describeCharacter(ch)}`,
+      this.startLine,
+      this.startColumn,
+    );
   }
 
   string() {
@@ -130,7 +186,9 @@ class Lexer {
       }
       const code = this.advance();
       if (!Object.prototype.hasOwnProperty.call(STRING_ESCAPES, code)) {
-        throw this.error(`Unknown escape sequence '\\${code}' in string`, escapeLine, escapeColumn);
+        const shown = describeCharacter(code);
+        const sequence = shown.startsWith("'") ? `'\\${code}'` : `'\\' followed by ${shown}`;
+        throw this.error(`Unknown escape sequence ${sequence} in string`, escapeLine, escapeColumn);
       }
       value += STRING_ESCAPES[code];
     }
@@ -169,7 +227,11 @@ class Lexer {
     }
 
     const text = this.source.slice(this.start, this.current);
-    this.addToken(TokenType.NUMBER, Number(text));
+    const value = Number(text);
+    if (!Number.isFinite(value)) {
+      throw this.error('Number is too large to represent', this.startLine, this.startColumn);
+    }
+    this.addToken(TokenType.NUMBER, value);
   }
 
   identifier() {
@@ -187,9 +249,13 @@ class Lexer {
     return this.current >= this.source.length;
   }
 
+  /**
+   * Consume one character and return it. A character outside the Basic
+   * Multilingual Plane (e.g. an emoji) is two UTF-16 units but one column.
+   */
   advance() {
-    const ch = this.source[this.current];
-    this.current += 1;
+    const ch = String.fromCodePoint(this.source.codePointAt(this.current));
+    this.current += ch.length;
     this.column += 1;
     return ch;
   }

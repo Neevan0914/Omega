@@ -121,7 +121,63 @@ test('wrong extension is rejected, exit code 2', () => {
 test('more than one file argument is rejected, exit code 2', () => {
   const { code, stderr } = omega('examples/hello.omega', 'examples/arithmetic.omega');
   assert.equal(code, 2);
-  assert.match(stderr, /expected exactly one source file/);
+  assert.match(stderr, /^Error: expected exactly one source file, got 2\n/);
+});
+
+test('unknown option is reported as such, exit code 2', () => {
+  for (const args of [['--frobnicate'], ['-x'], ['examples/hello.omega', '--frobnicate']]) {
+    const { code, stdout, stderr } = omega(...args);
+    assert.equal(code, 2, args.join(' '));
+    assert.equal(stdout, '');
+    assert.match(stderr, new RegExp(`^Error: unknown option '${args.find((a) => a.startsWith('-'))}'\n`));
+    assert.match(stderr, /Usage:/);
+  }
+});
+
+test('--help and --version work after the file name too', () => {
+  assert.match(omega('examples/hello.omega', '--help').stdout, /^Usage:/);
+  assert.match(omega('examples/hello.omega', '-v').stdout, /^OMEGA \d/);
+});
+
+test('a file starting with a UTF-8 byte order mark runs', () => {
+  const file = tempProgram('\uFEFFcreate a = 2\ndisplay a * 21\n');
+  const { code, stdout, stderr } = omega(file);
+  assert.equal(stderr, '');
+  assert.equal(stdout, '42\n');
+  assert.equal(code, 0);
+});
+
+test('errors on line 1 of a file with a byte order mark are reported correctly', () => {
+  const file = tempProgram('\uFEFFdisplay 1 @ 2\n');
+  const { code, stderr } = omega(file);
+  assert.equal(code, 1);
+  assert.equal(
+    stderr.split(file).join('program.omega'),
+    [
+      "SyntaxError: Unexpected character '@'",
+      ' --> program.omega:1:11',
+      '  |',
+      '1 | display 1 @ 2',
+      '  |           ^',
+      '',
+    ].join('\n'),
+  );
+});
+
+test('deeply nested expressions give an OMEGA error, not a crash', () => {
+  const file = tempProgram(`display ${'('.repeat(5000)}1${')'.repeat(5000)}\n`);
+  const { code, stderr } = omega(file);
+  assert.equal(code, 1);
+  assert.match(stderr, /^SyntaxError: Expression is nested too deeply/);
+  assert.doesNotMatch(stderr, /RangeError|at .*\.js/);
+});
+
+test('overflow gives a runtime error report', () => {
+  const big = '1' + '0'.repeat(200);
+  const file = tempProgram(`create big = ${big}\ndisplay big * big\n`);
+  const { code, stderr } = omega(file);
+  assert.equal(code, 1);
+  assert.match(stderr, /^RuntimeError: Result of '\*' is too large to represent\n --> .*:2:13/);
 });
 
 test('keyword used as a variable name: formatted report, exit code 1', () => {
@@ -171,6 +227,28 @@ test('formatError widens the gutter for multi-digit line numbers', () => {
 test('formatError keeps tabs so the caret lines up under tab-indented code', () => {
   const text = formatError(new OmegaSyntaxError('Oops', 1, 4), '\t\tx @', 'x.omega');
   assert.equal(text.split('\n')[4], '  | \t\t ^');
+});
+
+test('formatError: the caret counts an emoji as one character but two cells', () => {
+  const text = formatError(new OmegaSyntaxError("Unexpected character '@'", 1, 13), 'display "😀" @', 'x.omega');
+  assert.equal(text.split('\n')[4], '  |              ^');
+});
+
+test('formatError: wide CJK characters take two cells', () => {
+  // '@' is character 14; the 13 before it take 9 + 2 + 2 + 1 + 1 = 15 cells.
+  const text = formatError(new OmegaSyntaxError('Oops', 1, 14), 'display "日本" @', 'x.omega');
+  assert.equal(text.split('\n')[4], '  | ' + ' '.repeat(15) + '^');
+});
+
+test('formatError: combining accents take no cells', () => {
+  // "e" + U+0301 COMBINING ACUTE ACCENT is two characters, displayed as one.
+  const text = formatError(new OmegaSyntaxError('Oops', 1, 14), 'display "e\u0301" @', 'x.omega');
+  assert.equal(text.split('\n')[4], '  |             ^');
+});
+
+test('formatError: a leading byte order mark is not shown', () => {
+  const text = formatError(new OmegaSyntaxError('Oops', 1, 1), '\uFEFFdisplay', 'x.omega');
+  assert.equal(text.split('\n')[3], '1 | display');
 });
 
 test('formatError without a filename', () => {

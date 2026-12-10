@@ -53,6 +53,13 @@ docs/
 - Reads the source one character at a time and emits `Token`s:
   `{ type, lexeme, value, line, column }`.
 - Lines and columns are 1-based; each token records where it **starts**.
+  Columns count Unicode code points, so an emoji (two UTF-16 units) is
+  one column; `advance()` always consumes a whole code point.
+- A byte order mark at the start of the source is skipped and takes no
+  column.
+- Characters in error messages go through `describeCharacter()`:
+  visible ones are quoted, invisible ones are shown by code point and
+  name (`U+00A0 (no-break space)`).
 - Newlines are significant (they end statements) and become `NEWLINE`
   tokens. Spaces, tabs and `\r` are skipped.
 - Keywords are looked up in `KEYWORDS`. Future keywords (`when`,
@@ -97,6 +104,10 @@ Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
   `keywordNameError()`.
 - A reserved keyword at the start of a statement →
   `OmegaNotImplementedError`.
+- Parentheses and unary `-` recurse, so their nesting is capped at
+  `MAX_NESTING_DEPTH` (256). Deeper input gets an `OmegaSyntaxError`
+  instead of overflowing the JavaScript stack. Operator chains are loops
+  and are not limited.
 
 ### Runtime environment (`src/runtime/environment.js`)
 
@@ -114,6 +125,14 @@ Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
 - OMEGA numbers are JS numbers and OMEGA strings are JS strings.
 - `display` output goes through an injected `output(text)` callback
   (stdout by default), so tests and other hosts can capture output.
+- Binary operators are left-associative, so `1 + 2 + … + n` is a tree
+  that leans left. `evaluateBinary()` walks down that left side in a
+  loop instead of recursing, so long chains cannot overflow the stack.
+  Recursion depth is bounded by the parser's nesting limit.
+- Every arithmetic result is checked: a non-finite result (overflow)
+  is an `OmegaRuntimeError`, so `Infinity` and `NaN` never appear.
+- `display` prints numbers with `formatNumber()`: plain decimals, never
+  exponent notation.
 - Throws `OmegaRuntimeError` with the node's line and column.
 - An unknown node type throws a plain `Error` ("Internal error"): that
   is a bug in OMEGA, not in the user's program.
@@ -133,12 +152,18 @@ Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
 - `formatError(error, source, filename)` renders the error with the
   source line and a caret. Only the CLI calls it; the core stages throw
   structured errors and never print.
+- The caret is placed by terminal width, not character count: tabs are
+  copied, wide characters (CJK, emoji) take two cells and combining
+  marks take none (`displayWidth()`, an approximation of Unicode's East
+  Asian Width).
 
 ### CLI (`src/cli/cli.js`, `src/index.js`)
 
 - `main(args, io)` returns an exit code and writes only through
   `io.stdout` / `io.stderr`. It does not touch `process`, so it can be
   tested directly.
+- Any argument starting with `-` is an option, wherever it appears.
+  `--help` and `--version` win; any other option is a usage error.
 - `src/index.js` is the launcher: it passes in the real process streams
   and sets `process.exitCode`.
 - OMEGA errors are formatted and give exit code 1. Any other exception is

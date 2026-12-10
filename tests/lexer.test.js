@@ -254,3 +254,86 @@ test('deferErrors: valid source is tokenized exactly as without the option', () 
 test('without deferErrors the first lexical error is still thrown', () => {
   assertLexError('display 2 @ 3', { message: /Unexpected character '@'/, line: 1, column: 11 });
 });
+
+// ----- Unicode, invisible characters, byte order mark -----
+
+test('a byte order mark at the start is ignored and takes no column', () => {
+  const tokens = tokenize('﻿display 1');
+  assert.deepEqual(
+    tokens.map((t) => [t.type, t.line, t.column]),
+    [
+      [T.DISPLAY, 1, 1],
+      [T.NUMBER, 1, 9],
+      [T.EOF, 1, 10],
+    ],
+  );
+});
+
+test('error: a byte order mark later in the file is named', () => {
+  assertLexError('display 1\n﻿display 2', {
+    message: /^Unexpected character U\+FEFF \(byte order mark\)$/,
+    line: 2,
+    column: 1,
+  });
+});
+
+test('columns count characters: an emoji is one column', () => {
+  const tokens = tokenize('display "😀😀" x');
+  assert.equal(tokens[1].value, '😀😀');
+  assert.deepEqual([tokens[2].type, tokens[2].column], [T.IDENTIFIER, 14]);
+  assertLexError('display "😀" @', { message: /'@'/, line: 1, column: 13 });
+});
+
+test('error: an emoji outside a string is shown whole', () => {
+  assertLexError('display 😀', { message: /^Unexpected character '😀'$/, line: 1, column: 9 });
+});
+
+test('error: a non-ASCII letter is shown as itself', () => {
+  assertLexError('create café = 1', { message: /^Unexpected character 'é'$/, line: 1, column: 11 });
+});
+
+test('error: invisible characters are shown by code point and name', () => {
+  assertLexError('display 1', {
+    message: /^Unexpected character U\+00A0 \(no-break space\)$/,
+    line: 1,
+    column: 8,
+  });
+  assertLexError('display 1 +​2', {
+    message: /^Unexpected character U\+200B \(zero-width space\)$/,
+    column: 12,
+  });
+  assertLexError('display 1\u000C', { message: /U\+000C \(form feed\)$/ });
+});
+
+test('error: unnamed control characters are shown by code point', () => {
+  assertLexError('display \u0007', { message: /^Unexpected character U\+0007$/, column: 9 });
+});
+
+test('error: curly quotes get a hint about straight quotes', () => {
+  assertLexError('display “hello”', {
+    message: /^Unexpected character '“': strings must use straight double quotes \("\)$/,
+    line: 1,
+    column: 9,
+  });
+});
+
+test('error: unknown escape followed by an emoji or invisible character', () => {
+  assertLexError('display "\\😀"', { message: /^Unknown escape sequence '\\😀' in string$/, column: 10 });
+  assertLexError('display "\\ "', {
+    message: /^Unknown escape sequence '\\' followed by U\+00A0 \(no-break space\) in string$/,
+    column: 10,
+  });
+});
+
+test('error: a number literal too large to represent', () => {
+  assertLexError(`create x = 1 + ${'9'.repeat(400)}`, {
+    message: /^Number is too large to represent$/,
+    line: 1,
+    column: 16,
+  });
+});
+
+test('very small number literals become 0 rather than an error', () => {
+  const [, , , tok] = tokenize(`create x = 0.${'0'.repeat(400)}1`);
+  assert.equal(tok.value, 0);
+});
