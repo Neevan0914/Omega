@@ -1,0 +1,85 @@
+'use strict';
+
+/**
+ * Error types raised while processing an OMEGA program.
+ *
+ * Every OMEGA error carries the 1-based line and column where the problem
+ * was found, so the CLI (or any other host) can point the user at it.
+ */
+
+class OmegaError extends Error {
+  /**
+   * @param {string} kind     Human-readable category, e.g. "SyntaxError".
+   * @param {string} message  Description of the problem.
+   * @param {number} line     1-based line number.
+   * @param {number} column   1-based column number.
+   */
+  constructor(kind, message, line, column) {
+    super(message);
+    this.name = 'OmegaError';
+    this.kind = kind;
+    this.line = line;
+    this.column = column;
+  }
+}
+
+/** Raised by the lexer and parser when source text is not valid OMEGA. */
+class OmegaSyntaxError extends OmegaError {
+  constructor(message, line, column) {
+    super('SyntaxError', message, line, column);
+    this.name = 'OmegaSyntaxError';
+  }
+}
+
+/** Raised by the interpreter when a valid program fails while running. */
+class OmegaRuntimeError extends OmegaError {
+  constructor(message, line, column) {
+    super('RuntimeError', message, line, column);
+    this.name = 'OmegaRuntimeError';
+  }
+}
+
+/**
+ * Render an OmegaError as a multi-line report that shows the location and
+ * the offending source line with a caret under the error column:
+ *
+ *   SyntaxError: Unexpected character '@'
+ *     --> program.omega:3:14
+ *      |
+ *    3 | create x = 5 @ 2
+ *      |              ^
+ *
+ * @param {OmegaError} error
+ * @param {string} source     The full program text.
+ * @param {string} [filename] Shown in the location line, if given.
+ * @returns {string}
+ */
+function formatError(error, source, filename) {
+  const header = `${error.kind}: ${error.message}`;
+  const where = `${filename ? filename + ':' : 'line '}${error.line}:${error.column}`;
+
+  const lines = source.split(/\r?\n/);
+  const sourceLine = lines[error.line - 1];
+  if (sourceLine === undefined) {
+    return `${header}\n  --> ${where}`;
+  }
+
+  const lineLabel = String(error.line);
+  const gutter = ' '.repeat(lineLabel.length);
+  const caretPad = ' '.repeat(Math.max(0, error.column - 1));
+
+  return [
+    header,
+    `${gutter}--> ${where}`,
+    `${gutter} |`,
+    `${lineLabel} | ${sourceLine}`,
+    `${gutter} | ${caretPad}^`,
+  ].join('\n');
+}
+
+module.exports = {
+  OmegaError,
+  OmegaSyntaxError,
+  OmegaRuntimeError,
+  formatError,
+};
