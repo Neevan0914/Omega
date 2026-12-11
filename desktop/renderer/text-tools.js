@@ -17,15 +17,17 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // One alternative per token kind; checked in this order at each position.
-  // Strings may be unterminated so half-typed code still highlights sensibly.
+  // One alternative per token kind; checked in this order at each position
+  // (so '//' is a comment, not two divisions). Strings may be unterminated
+  // so half-typed code still highlights sensibly.
   const TOKEN_PATTERN = new RegExp(
     [
-      '("(?:[^"\\\\\\n]|\\\\.)*"?)', // 1: string
-      '(\\d+(?:\\.\\d+)?)', // 2: number
-      '([A-Za-z_][A-Za-z0-9_]*)', // 3: word
-      '([+\\-*/=])', // 4: operator
-      '([()])', // 5: parenthesis
+      '(//[^\\n]*)', // 1: comment
+      '("(?:[^"\\\\\\n]|\\\\.)*"?)', // 2: string
+      '(\\d+(?:\\.\\d+)?)', // 3: number
+      '([A-Za-z_][A-Za-z0-9_]*)', // 4: word
+      '(==|!=|<=|>=|[+\\-*/=<>&,])', // 5: operator
+      '([()])', // 6: parenthesis
     ].join('|'),
     'g',
   );
@@ -39,12 +41,14 @@
    *
    * @param {string} source
    * @param {object} language
-   * @param {string[]} language.keywords  Usable keywords (create, display).
-   * @param {string[]} language.reserved  Reserved, not yet implemented.
+   * @param {string[]} language.keywords  Usable keywords (create, when, and …).
+   * @param {string[]} [language.literals] Keyword values (true, false).
+   * @param {string[]} [language.reserved] Reserved, not yet implemented.
    */
   function highlight(source, language) {
     const keywords = new Set(language.keywords);
-    const reserved = new Set(language.reserved);
+    const literals = new Set(language.literals || []);
+    const reserved = new Set(language.reserved || []);
     let html = '';
     let last = 0;
 
@@ -54,13 +58,15 @@
       html += escapeHtml(source.slice(last, match.index));
       const text = match[0];
       let kind;
-      if (match[1] !== undefined) kind = 'string';
-      else if (match[2] !== undefined) kind = 'number';
-      else if (match[3] !== undefined) {
+      if (match[1] !== undefined) kind = 'comment';
+      else if (match[2] !== undefined) kind = 'string';
+      else if (match[3] !== undefined) kind = 'number';
+      else if (match[4] !== undefined) {
         if (keywords.has(text)) kind = 'keyword';
+        else if (literals.has(text)) kind = 'literal';
         else if (reserved.has(text)) kind = 'reserved';
         else kind = 'name';
-      } else if (match[4] !== undefined) kind = 'operator';
+      } else if (match[5] !== undefined) kind = 'operator';
       else kind = 'paren';
       html += `<span class="tok-${kind}">${escapeHtml(text)}</span>`;
       last = match.index + text.length;

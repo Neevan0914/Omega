@@ -13,7 +13,7 @@ function subscribe(channel, callback) {
 }
 
 contextBridge.exposeInMainWorld('omega', {
-  /** { version, keywords: string[], reserved: string[] } */
+  /** { version, keywords: string[], literals: string[], reserved: string[] } */
   languageInfo: () => ipcRenderer.invoke('language-info'),
 
   // Documents. Each resolves to { name, content } or null if cancelled.

@@ -299,6 +299,16 @@ body {
   text-underline-offset: 3px;
 }
 
+.tok-literal {
+  color: var(--tok-number);
+  font-weight: 600;
+}
+
+.tok-comment {
+  color: var(--faint);
+  font-style: italic;
+}
+
 .tok-string {
   color: var(--tok-string);
 }

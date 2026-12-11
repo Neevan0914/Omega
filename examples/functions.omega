@@ -1,0 +1,22 @@
+// Functions with define / return
+
+define area(width, height)
+  return width * height
+end
+
+define greet(name)
+  display "Hello, " & name & "!"
+end
+
+greet("Ada")
+display "Area: " & area(8, 5)
+
+// A function can call itself (recursion)
+define factorial(n)
+  when n <= 1
+    return 1
+  end
+  return n * factorial(n - 1)
+end
+
+display "10! = " & factorial(10)

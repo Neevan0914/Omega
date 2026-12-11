@@ -48,6 +48,51 @@ test('runs examples/arithmetic.omega', () => {
   assert.equal(code, 0);
 });
 
+test('runs the milestone 2 examples', () => {
+  const expected = {
+    'examples/decisions.omega': 'Warm\nGood day for a walk\n',
+    'examples/loops.omega':
+      'Hip hip hooray!\nHip hip hooray!\nHip hip hooray!\n5\n4\n3\n2\n1\nLift off!\n' +
+      '1 + 2 + ... + 100 = 5050\n',
+    'examples/functions.omega': 'Hello, Ada!\nArea: 40\n10! = 3628800\n',
+    'examples/times-table.omega': Array.from({ length: 10 }, (_, i) => `${i + 1} x 7 = ${(i + 1) * 7}\n`).join(''),
+  };
+  for (const [file, stdout] of Object.entries(expected)) {
+    const result = omega(file);
+    assert.equal(result.stderr, '', file);
+    assert.equal(result.stdout, stdout, file);
+    assert.equal(result.code, 0, file);
+  }
+});
+
+test('runtime errors inside functions show the call trace', () => {
+  const file = tempProgram('define half(n)\n  return n / 0\nend\ndisplay half(4)\n');
+  const { code, stderr } = omega(file);
+  assert.equal(code, 1);
+  assert.equal(
+    stderr.split(file).join('program.omega'),
+    [
+      'RuntimeError: Division by zero',
+      ' --> program.omega:2:12',
+      '  |',
+      '2 |   return n / 0',
+      '  |            ^',
+      "  = in 'half', called from program.omega:4:9",
+      '',
+    ].join('\n'),
+  );
+});
+
+test('deep recursion works from the command line (programs run with a large stack)', () => {
+  let body = 'return 1 + f(n - 1)';
+  for (let i = 0; i < 8; i += 1) body = `when true\n${body}\nend`;
+  const file = tempProgram(`define f(n)\nwhen n == 0\nreturn 0\nend\n${body}\nend\ndisplay f(999)\n`);
+  const { code, stdout, stderr } = omega(file);
+  assert.equal(stderr, '');
+  assert.equal(stdout, '999\n');
+  assert.equal(code, 0);
+});
+
 test('syntax error: formatted report on stderr, exit code 1', () => {
   const { code, stdout, stderr } = omega('examples/errors/syntax-error.omega');
   assert.equal(code, 1);

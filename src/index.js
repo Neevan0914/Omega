@@ -9,7 +9,9 @@
 
 const { main } = require('./cli/cli');
 
-process.exitCode = main(process.argv.slice(2), {
+main(process.argv.slice(2), {
   stdout: (text) => process.stdout.write(text + '\n'),
   stderr: (text) => process.stderr.write(text + '\n'),
+}).then((code) => {
+  process.exitCode = code;
 });

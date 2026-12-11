@@ -14,8 +14,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } = require('electron');
 
-const { ProgramRunner } = require('./runner');
-const { KEYWORDS, RESERVED_KEYWORDS } = require('../src/lexer/token');
+const { ProgramRunner } = require('../src/runner/program-runner');
+const { languageInfo } = require('./language-info');
 const { version } = require('../package.json');
 
 const SOURCE_EXTENSION = '.omega';
@@ -99,11 +99,7 @@ function showError(title, err) {
 // ----- IPC: requests from the page -----
 
 function registerIpc() {
-  ipcMain.handle('language-info', () => ({
-    version,
-    keywords: Object.keys(KEYWORDS).filter((word) => !RESERVED_KEYWORDS.has(KEYWORDS[word])),
-    reserved: Object.keys(KEYWORDS).filter((word) => RESERVED_KEYWORDS.has(KEYWORDS[word])),
-  }));
+  ipcMain.handle('language-info', () => languageInfo(version));
 
   ipcMain.handle('file:initial', () => {
     const file = initialFileArgument();
@@ -280,8 +276,9 @@ function buildMenu() {
               message: `OMEGA ${version}`,
               detail:
                 'An original general-purpose interpreted programming language.\n\n' +
-                'Supported: create, display, numbers, strings and arithmetic.\n' +
-                'Reserved for later: when, otherwise, repeat, define, return.',
+                'Variables (create, change), output (display), decisions ' +
+                '(when / otherwise), loops (repeat), functions (define / return), ' +
+                'text joining (&) and comments (//).',
             }),
         },
       ],
@@ -337,8 +334,10 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  // No spell checking in a code editor; this also stops Electron from
-  // downloading dictionaries, so the app makes no network requests.
+  // No spell checking in a code editor. With no languages there is no
+  // dictionary to download, so the app makes no network requests (macOS
+  // uses the system spell checker and has no language list to clear).
+  if (process.platform !== 'darwin') session.defaultSession.setSpellCheckerLanguages([]);
   session.defaultSession.setSpellCheckerEnabled(false);
   registerIpc();
   buildMenu();

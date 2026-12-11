@@ -82,12 +82,14 @@ test('desktop app', async (t) => {
     assert.equal(await page.isDisabled('#btn-stop'), true);
   });
 
-  await t.test('highlights keywords, strings, numbers and reserved words', async () => {
+  await t.test('highlights keywords, strings, numbers, true/false and comments', async () => {
     assert.equal(await page.textContent('#highlight .tok-keyword'), 'create');
     assert.equal(await page.textContent('#highlight .tok-string'), '"OMEGA"');
     assert.equal(await page.textContent('#highlight .tok-number'), '10');
-    await setCode(page, 'when x');
-    assert.equal(await page.textContent('#highlight .tok-reserved'), 'when');
+    await setCode(page, 'when done == true // check\nend');
+    assert.equal(await page.textContent('#highlight .tok-keyword'), 'when');
+    assert.equal(await page.textContent('#highlight .tok-literal'), 'true');
+    assert.equal(await page.textContent('#highlight .tok-comment'), '// check');
   });
 
   await t.test('runs a program and shows its output', async () => {
@@ -119,14 +121,48 @@ test('desktop app', async (t) => {
     assert.equal(await page.isVisible('#error-line'), false);
   });
 
-  await t.test('reports syntax and not-implemented errors', async () => {
-    await setCode(page, 'repeat 3 times:');
+  await t.test('reports syntax errors, and runtime errors inside functions with a trace', async () => {
+    await setCode(page, 'repeat 3 times\n  display 1');
     await runAndWait(page);
-    assert.match(await outputText(page), /NotImplementedError: 'repeat' is recognized, but loops/);
+    assert.match(await outputText(page), /SyntaxError: 'repeat' on line 1 has no matching 'end'/);
+    assert.equal(await page.textContent('#run-status'), 'SyntaxError at 1:1');
 
-    await setCode(page, 'display (1 +');
+    await setCode(page, 'define half(n)\n  return n / 0\nend\ndisplay half(4)');
     await runAndWait(page);
-    assert.equal(await page.textContent('#run-status'), 'SyntaxError at 1:13');
+    assert.match(await outputText(page), /RuntimeError: Division by zero\n --> untitled\.omega:2:12[\s\S]*= in 'half', called from untitled\.omega:4:9/);
+    assert.equal(await page.textContent('#gutter .error-number'), '2');
+  });
+
+  await t.test('runs loops, decisions and functions', async () => {
+    await setCode(
+      page,
+      [
+        'define label(n)',
+        '  when n > 1',
+        '    return "items"',
+        '  end',
+        '  return "item"',
+        'end',
+        'create n = 1',
+        'repeat 3 times',
+        '  display n & " " & label(n)',
+        '  change n = n + 1',
+        'end',
+      ].join('\n'),
+    );
+    await runAndWait(page);
+    assert.match(await outputText(page), /\n1 item\n2 items\n3 items\nFinished/);
+  });
+
+  await t.test('Stop ends a program that runs forever, and its output still appears', async () => {
+    await setCode(page, 'display "started"\nrepeat while true\nend');
+    await page.click('#btn-run');
+    await page.waitForFunction(() => document.querySelector('#output').textContent.includes('started'));
+    assert.equal(await page.isDisabled('#btn-stop'), false);
+    await page.click('#btn-stop');
+    await page.waitForFunction(() => document.querySelector('#run-status').textContent === 'stopped');
+    assert.match(await outputText(page), /\nstarted\nStopped after \d+ ms/);
+    assert.equal(await page.isDisabled('#btn-stop'), true);
   });
 
   await t.test('Ctrl+Enter runs the program; Clear empties the output', async () => {

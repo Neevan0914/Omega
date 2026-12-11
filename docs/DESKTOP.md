@@ -18,9 +18,9 @@ and runs the same interpreter as the command line (`src/`).
 | Resize the output panel | drag the bar between editor and output (or focus it and use ↑/↓) |
 | Zoom | **View → Zoom In / Zoom Out / Actual Size** |
 
-- Keywords, strings, numbers and operators are highlighted. Reserved
-  keywords (`when`, `otherwise`, `repeat`, `define`, `return`) have a
-  dashed underline, since they cannot be used yet.
+- Keywords, `true` / `false`, strings, numbers, operators and `//`
+  comments are highlighted. A keyword reserved for a future feature
+  would get a dashed underline (none is reserved at the moment).
 - After an error, the line is marked in the editor and its number turns
   red. The full error report, the same one the CLI prints, is shown
   in the output panel. Editing the code clears the marker.
@@ -115,8 +115,7 @@ Linux machine without a display, run the command under `xvfb-run -a`.
 desktop/
   main.js            Electron main process: window, menus, dialogs, files, running programs
   preload.js         The only bridge to the page: exposes window.omega
-  runner.js          ProgramRunner: runs each program in a worker thread
-  run-worker.js      The worker: calls src/omega.js and streams output back
+  language-info.js   Keyword groups for highlighting, read from src/lexer/token.js
   renderer/
     index.html       Page layout
     styles.css       Look and feel
@@ -126,10 +125,12 @@ desktop/
   e2e/app.e2e.js     End-to-end tests
 ```
 
-- **Same interpreter.** `run-worker.js` calls `run()` from `src/omega.js`
-  and `formatError()` for reports, so the app and the CLI always agree.
+- **Same interpreter, same runner.** The app runs programs with
+  `ProgramRunner` from `src/runner/`, exactly as the command line does,
+  so output, error reports and limits always agree.
 - **The window never freezes.** Each run happens in a worker thread.
-  **Stop** terminates the worker, which will matter once OMEGA has loops.
+  **Stop** terminates the worker, so even a `repeat while true` loop can
+  be stopped, and output it displayed before looping still appears.
   Each program is limited to 512 MB of memory.
 - **Highlighting follows the language.** The keyword list is read from
   `src/lexer/token.js`, so a keyword added there, or moved out of the

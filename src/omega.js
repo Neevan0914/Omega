@@ -31,6 +31,8 @@ function parseSource(source) {
  * @param {string} source
  * @param {object} [options]
  * @param {(text: string) => void} [options.output]  Receives each displayed line.
+ * @param {() => void} [options.tick]  Called regularly while the program runs
+ *   (every loop iteration and function call).
  * @throws {errors.OmegaSyntaxError|errors.OmegaNotImplementedError|errors.OmegaRuntimeError}
  */
 function run(source, options = {}) {

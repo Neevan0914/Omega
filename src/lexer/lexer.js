@@ -1,6 +1,6 @@
 'use strict';
 
-const { TokenType, KEYWORDS, SINGLE_CHAR_TOKENS, Token } = require('./token');
+const { TokenType, KEYWORDS, TWO_CHAR_TOKENS, SINGLE_CHAR_TOKENS, Token } = require('./token');
 const { OmegaSyntaxError } = require('../errors/errors');
 
 /** Escape sequences allowed inside string literals. */
@@ -29,6 +29,17 @@ const CHARACTER_NAMES = Object.freeze({
   0x2060: 'word joiner',
   0x3000: 'ideographic space',
   0xfeff: 'byte order mark',
+});
+
+/** Characters other languages use, with what to write in OMEGA instead. */
+const CHARACTER_HINTS = Object.freeze({
+  '#': 'comments start with //',
+  '!': "use 'not' to negate, or '!=' to compare",
+  '%': 'OMEGA has no remainder operator yet',
+  '{': "blocks start on the next line and finish with 'end'",
+  '}': "blocks finish with 'end'",
+  ':': "blocks start on the next line and finish with 'end'",
+  ';': 'put each statement on its own line',
 });
 
 /** Typographic double quotes, often pasted in from word processors. */
@@ -64,8 +75,9 @@ function isIdentifierPart(ch) {
  * Turns OMEGA source text into a list of tokens.
  *
  * Newlines are significant (they end statements) and are emitted as
- * NEWLINE tokens. Spaces, tabs and carriage returns are skipped. The token
- * list always ends with a single EOF token.
+ * NEWLINE tokens. Spaces, tabs, carriage returns and comments (from `//`
+ * to the end of the line) are skipped. The token list always ends with a
+ * single EOF token.
  *
  * Columns count Unicode characters (code points), not UTF-16 units, so an
  * emoji is one column. A byte order mark at the very start is ignored.
@@ -134,6 +146,20 @@ class Lexer {
       return;
     }
 
+    // A comment runs to the end of the line; the newline itself still
+    // ends the statement.
+    if (ch === '/' && this.peek() === '/') {
+      while (!this.isAtEnd() && this.peek() !== '\n') this.advance();
+      return;
+    }
+
+    const pair = ch + this.peek();
+    if (Object.prototype.hasOwnProperty.call(TWO_CHAR_TOKENS, pair)) {
+      this.advance();
+      this.addToken(TWO_CHAR_TOKENS[pair]);
+      return;
+    }
+
     if (Object.prototype.hasOwnProperty.call(SINGLE_CHAR_TOKENS, ch)) {
       this.addToken(SINGLE_CHAR_TOKENS[ch]);
       return;
@@ -152,6 +178,11 @@ class Lexer {
     if (isIdentifierStart(ch)) {
       this.identifier();
       return;
+    }
+
+    const hint = CHARACTER_HINTS[ch];
+    if (hint) {
+      throw this.error(`Unexpected character '${ch}': ${hint}`, this.startLine, this.startColumn);
     }
 
     if (CURLY_DOUBLE_QUOTES.has(ch)) {

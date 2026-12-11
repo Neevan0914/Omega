@@ -88,13 +88,22 @@ class OmegaNotImplementedError extends OmegaError {
   }
 }
 
-/** Raised by the interpreter when a valid program fails while running. */
+/**
+ * Raised by the interpreter when a valid program fails while running.
+ *
+ * `trace` lists the function calls the error passed through, innermost
+ * first: { name, line, column } of each call site. Empty at top level.
+ */
 class OmegaRuntimeError extends OmegaError {
   constructor(message, line, column) {
     super('RuntimeError', message, line, column);
     this.name = 'OmegaRuntimeError';
+    this.trace = [];
   }
 }
+
+/** At most this many call-trace lines are shown under an error report. */
+const MAX_TRACE_LINES = 10;
 
 /**
  * Approximate number of terminal cells a character occupies: 0 for
@@ -150,6 +159,11 @@ function caretPadding(line, column) {
  *    3 | create x = 5 @ 2
  *      |              ^
  *
+ * A runtime error inside a function adds one line per call it passed
+ * through, innermost first:
+ *
+ *      = in 'divide', called from program.omega:7:9
+ *
  * @param {OmegaError} error
  * @param {string} source     The full program text.
  * @param {string} [filename] Shown in the location line, if given.
@@ -162,8 +176,31 @@ function formatError(error, source, filename) {
   // A leading byte order mark is not part of the program (the lexer skips it).
   const lines = source.replace(/^\uFEFF/, '').split(/\r?\n/);
   const sourceLine = lines[error.line - 1];
+  const trace = error.trace || [];
+  const location = (line, column) => `${filename ? filename + ':' : 'line '}${line}:${column}`;
+  const traceLines = (gutter) => {
+    // Collapse runs of the same call (typical of a function calling itself).
+    const groups = [];
+    for (const call of trace) {
+      const last = groups[groups.length - 1];
+      const same =
+        last && last.name === call.name && last.line === call.line && last.column === call.column;
+      if (same) last.count += 1;
+      else groups.push({ ...call, count: 1 });
+    }
+    const shown = groups.slice(0, MAX_TRACE_LINES).map((call) => {
+      const repeated = call.count > 1 ? ` (${call.count} times)` : '';
+      return `${gutter} = in '${call.name}', called from ${location(call.line, call.column)}${repeated}`;
+    });
+    if (groups.length > MAX_TRACE_LINES) {
+      const hidden = groups.slice(MAX_TRACE_LINES).reduce((sum, call) => sum + call.count, 0);
+      shown.push(`${gutter} = … and ${hidden} more calls`);
+    }
+    return shown;
+  };
+
   if (sourceLine === undefined) {
-    return `${header}\n  --> ${where}`;
+    return [header, `  --> ${where}`, ...traceLines(' ')].join('\n');
   }
 
   const lineLabel = String(error.line);
@@ -176,6 +213,7 @@ function formatError(error, source, filename) {
     `${gutter} |`,
     `${lineLabel} | ${sourceLine}`,
     `${gutter} | ${caretPad}^`,
+    ...traceLines(gutter),
   ].join('\n');
 }
 

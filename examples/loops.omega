@@ -1,0 +1,23 @@
+// Loops with repeat
+
+// Repeat a fixed number of times
+repeat 3 times
+  display "Hip hip hooray!"
+end
+
+// Repeat while a condition is true
+create countdown = 5
+repeat while countdown > 0
+  display countdown
+  change countdown = countdown - 1
+end
+display "Lift off!"
+
+// Add up the numbers 1 to 100
+create total = 0
+create n = 1
+repeat 100 times
+  change total = total + n
+  change n = n + 1
+end
+display "1 + 2 + ... + 100 = " & total

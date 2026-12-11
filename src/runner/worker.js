@@ -1,8 +1,10 @@
 'use strict';
 
 /**
- * Runs one OMEGA program in a worker thread, so a long-running program
- * never freezes the window and can be stopped by terminating the worker.
+ * Runs one OMEGA program in a worker thread (started by ProgramRunner).
+ * The worker has a large stack, so deep recursion reaches OMEGA's own
+ * call limit instead of the JavaScript stack limit, and the host (CLI or
+ * desktop window) stays responsive and can stop the program at any time.
  *
  * Messages posted to the parent:
  *   { type: 'output', lines: string[] }     displayed lines, in batches
@@ -12,7 +14,7 @@
  */
 
 const { parentPort, workerData } = require('node:worker_threads');
-const { run, OmegaError, formatError } = require('../src/omega');
+const { run, OmegaError, formatError } = require('../omega');
 
 // Send output in batches: often enough to look live, rarely enough not to
 // flood the UI with one message per line.
@@ -35,10 +37,17 @@ function output(line) {
   if (pending.length >= BATCH_LINES || Date.now() - lastFlush >= BATCH_MS) flush();
 }
 
+// Runs while the program loops or calls functions, so output waiting in
+// `pending` is still sent if the program then runs for a long time (or
+// forever) without displaying anything else.
+function tick() {
+  if (pending.length > 0 && Date.now() - lastFlush >= BATCH_MS) flush();
+}
+
 const { source, fileName } = workerData;
 
 try {
-  run(source, { output });
+  run(source, { output, tick });
   flush();
   parentPort.postMessage({ type: 'done' });
 } catch (err) {

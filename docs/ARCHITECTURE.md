@@ -20,6 +20,11 @@ OMEGA programs are never turned into JavaScript source: there is no
 `eval()` or `new Function()`. The interpreter walks the AST and performs
 each operation itself.
 
+The command line and the desktop app both run programs through
+`ProgramRunner` (`src/runner/`), which runs the pipeline in a worker
+thread with a large stack. `run()` in `src/omega.js` runs it directly on
+the calling thread (used by tests and anyone embedding OMEGA).
+
 ## Directory layout
 
 ```
@@ -27,6 +32,8 @@ src/
   index.js                 CLI launcher: `node src/index.js file.omega`
   omega.js                 Public API: parseSource(), run(), error classes
   cli/cli.js               Argument handling, file reading, exit codes
+  runner/program-runner.js ProgramRunner: runs a program in a worker thread
+  runner/worker.js         The worker: calls run() and streams output back
   lexer/token.js           TokenType, keywords, Token class
   lexer/lexer.js           Source text → Token[]
   ast/nodes.js             AST node types and builder functions
@@ -39,9 +46,10 @@ tests/
   parser.test.js           Parser and AST shape
   interpreter.test.js      Execution semantics, runtime errors, Environment
   cli.test.js              End-to-end runs of src/index.js, error formatting
-  reserved-keywords.test.js  Reserved-keyword and not-implemented errors
-  desktop.test.js          Desktop app: program runner, editor text helpers
-  fixtures/                Worker scripts used by desktop.test.js
+  keywords.test.js         Keywords as names; reserved / not-implemented mechanism
+  runner.test.js           ProgramRunner: output, errors, Stop, deep recursion
+  desktop.test.js          Desktop app: editor text helpers, language info
+  fixtures/                Worker scripts used by runner.test.js
 desktop/                   Desktop app (Electron), see docs/DESKTOP.md
 examples/                  Sample .omega programs (used by the CLI tests)
 docs/
@@ -85,16 +93,32 @@ docs/
 - `BinaryExpression` and `UnaryExpression` take their position from the
   **operator**, so errors such as division by zero point at the operator.
 
-Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
-`NumberLiteral`, `StringLiteral`, `Identifier`, `BinaryExpression`,
-`UnaryExpression`.
+- A block's statements are a plain array (`body`).
+
+Statements: `Program`, `VariableDeclaration` (create), `ChangeStatement`,
+`DisplayStatement`, `WhenStatement` (`branches[]` of `{ condition, body }`
+plus `otherwise`), `RepeatTimesStatement`, `RepeatWhileStatement`,
+`FunctionDefinition` (`params[]`, `body`), `ReturnStatement`,
+`CallStatement`.
+
+Expressions: `NumberLiteral`, `StringLiteral`, `BooleanLiteral`,
+`Identifier`, `BinaryExpression` (arithmetic, `&`, comparisons),
+`LogicalExpression` (`and` / `or`, short-circuit), `UnaryExpression`
+(`-` / `not`), `CallExpression`.
 
 ### Parser (`src/parser/parser.js`)
 
 - Recursive descent: **one method per grammar rule** (the grammar is in
   the file header and in `docs/SYNTAX.md`).
 - Operator precedence comes from the rule nesting
-  (`additive` → `multiplicative` → `unary` → `primary`).
+  (`or` → `and` → `not` → `comparison` → `join` → `additive` →
+  `multiplicative` → `unary` → `primary`).
+- `body(closers)` parses statements until one of the closing keywords
+  (`end`, `otherwise`) or the end of the file; each block statement then
+  consumes its own `end`. A missing `end` is reported at the keyword that
+  opened the block.
+- `functionDepth` tracks whether the parser is inside a `define`, so
+  `return` elsewhere is a syntax error.
 - Stops at the first error and throws `OmegaSyntaxError` at the
   offending token, with a message naming what it expected and what it
   found.
@@ -108,16 +132,23 @@ Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
   `keywordNameError()`.
 - A reserved keyword at the start of a statement →
   `OmegaNotImplementedError`.
-- Parentheses and unary `-` recurse, so their nesting is capped at
-  `MAX_NESTING_DEPTH` (256). Deeper input gets an `OmegaSyntaxError`
-  instead of overflowing the JavaScript stack. Operator chains are loops
-  and are not limited.
+- Parentheses, unary `-` / `not`, call arguments and blocks recurse, so
+  their combined nesting is capped at `MAX_NESTING_DEPTH` (256). Deeper
+  input gets an `OmegaSyntaxError` instead of overflowing the JavaScript
+  stack. Operator chains are loops and are not limited.
+- Errors include hints for common slips: `x = 5` (use `create` /
+  `change`), `when x = 5` (use `==`), chained comparisons.
 
 ### Runtime environment (`src/runtime/environment.js`)
 
-- `Environment` maps names to values and has an optional `parent`.
-  Lookups fall through to the parent, which later milestones will need
-  for scopes.
+- `Environment` maps names to values and has an optional `parent`;
+  lookups fall through to the parent. Scopes form a chain: the global
+  scope, one scope per function call, and one per run of a block.
+- The global scope and each call's scope are *function scopes*.
+  `hasInFunction(name)` looks up to the nearest one; the interpreter uses
+  it so `create` cannot make a second variable with a name the current
+  function can already see. `assign()` updates a variable wherever in the
+  chain it was declared (`change`).
 - It does not know about source positions. The interpreter checks
   `has()` / `hasOwn()` first and raises the OMEGA error itself, so error
   locations always come from the AST.
@@ -125,8 +156,22 @@ Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
 ### Interpreter (`src/interpreter/interpreter.js`)
 
 - `execute(statement, env)` and `evaluate(expression, env)` dispatch on
-  `node.type`.
-- OMEGA numbers are JS numbers and OMEGA strings are JS strings.
+  `node.type`. Each run of a block gets a new `Environment`.
+- OMEGA numbers, strings and booleans are the JS equivalents; functions
+  are `OmegaFunction` objects holding the definition and the scope they
+  were defined in (closures).
+- `return` throws a `ReturnSignal`, caught by the call that is returning.
+  A call that ends without a value returns `NO_VALUE`; using that as a
+  value is a runtime error.
+- Calls are limited to `MAX_CALL_DEPTH` (1000) nested calls. A runtime
+  error passing through a call records the call site in `error.trace`,
+  which `formatError()` prints under the report.
+- Conditions, `and`, `or` and `not` require booleans; there is no
+  truthiness. `and` / `or` short-circuit, and long `and` / `or` chains
+  are evaluated in a loop like arithmetic chains.
+- The optional `tick()` callback is called on every loop iteration and
+  function call, so a host can do periodic work while a program runs
+  (the worker uses it to send buffered output).
 - `display` output goes through an injected `output(text)` callback
   (stdout by default), so tests and other hosts can capture output.
 - Binary operators are left-associative, so `1 + 2 + … + n` is a tree
@@ -154,8 +199,9 @@ Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
   └── OmegaRuntimeError             kind "RuntimeError"
   ```
 - `formatError(error, source, filename)` renders the error with the
-  source line and a caret. Only the CLI calls it; the core stages throw
-  structured errors and never print.
+  source line and a caret, plus the call trace of a runtime error (runs
+  of the same call collapsed, at most 10 lines). Only hosts call it; the
+  core stages throw structured errors and never print.
 - The caret is placed by terminal width, not character count: tabs are
   copied, wide characters (CJK, emoji) take two cells and combining
   marks take none (`displayWidth()`, an approximation of Unicode's East
@@ -163,23 +209,40 @@ Current node types: `Program`, `VariableDeclaration`, `DisplayStatement`,
 
 ### CLI (`src/cli/cli.js`, `src/index.js`)
 
-- `main(args, io)` returns an exit code and writes only through
+- `main(args, io)` resolves to an exit code and writes only through
   `io.stdout` / `io.stderr`. It does not touch `process`, so it can be
   tested directly.
+- It runs the program with `runProgram()` (a `ProgramRunner` worker), so
+  recursion depth matches the desktop app.
 - Any argument starting with `-` is an option, wherever it appears.
   `--help` and `--version` win; any other option is a usage error.
 - `src/index.js` is the launcher: it passes in the real process streams
   and sets `process.exitCode`.
-- OMEGA errors are formatted and give exit code 1. Any other exception is
-  rethrown with its stack trace, since it means a bug in OMEGA.
+- OMEGA errors are formatted and give exit code 1. A crash inside OMEGA
+  itself is printed with its stack trace and gives exit code 70.
+
+### Program runner (`src/runner/`)
+
+- `ProgramRunner.start(source, fileName, { onOutput, onFinish })` runs a
+  program in a worker thread; `stop()` terminates it. Starting a new run
+  stops the previous one. `runProgram()` wraps one run in a promise.
+- The worker has a 64 MB stack: each OMEGA call can use a few dozen
+  JavaScript frames, so the default ~1 MB stack would run out before
+  `MAX_CALL_DEPTH`. It also has a 512 MB heap limit.
+- Output is sent in batches (every 200 lines or 50 ms). The interpreter's
+  `tick()` flushes waiting output during long loops, so output appears
+  even if the program then runs forever.
+- `onFinish` receives `{ status: 'ok' | 'error' | 'stopped' | 'crashed',
+  durationMs }`; an `'error'` result carries the OMEGA error's fields and
+  its formatted `report`.
 
 ### Desktop app (`desktop/`)
 
-A second host for the same pipeline, next to the CLI. It runs programs
-through `run()` and `formatError()` in a worker thread and reads the
-keyword list from `token.js` for highlighting, so it needs no changes
-when the language grows (unless a feature adds new token kinds worth
-highlighting). Details in [DESKTOP.md](DESKTOP.md).
+A second host, next to the CLI. It runs programs with `ProgramRunner`
+and takes its highlighting keyword list from `token.js` (via
+`language-info.js`), so it needs no changes when keywords change (unless
+a feature adds new token kinds worth highlighting). Details in
+[DESKTOP.md](DESKTOP.md).
 
 ## Adding a feature
 
@@ -187,13 +250,15 @@ A typical language feature touches the stages in pipeline order:
 
 1. **Lexer**: new token types or keywords (`token.js`), and scanning
    logic if needed (`lexer.js`). Add lexer tests. If the feature uses a
-   reserved keyword, remove that keyword from `RESERVED_KEYWORDS` and
-   update `tests/reserved-keywords.test.js`.
+   reserved keyword, remove that keyword from `RESERVED_KEYWORDS`. New
+   keywords appear in `tests/keywords.test.js`, which checks they cannot
+   be used as names.
 2. **AST**: add the node type and builder (`nodes.js`).
 3. **Parser**: add or extend a grammar rule, and update the grammar
    comment. Add parser tests, including error cases.
 4. **Interpreter**: add a case to `execute` or `evaluate`. Add execution
-   and runtime-error tests.
+   and runtime-error tests. Long-running constructs should call
+   `this.tick()`.
 5. **Docs**: update `docs/SYNTAX.md` and add an example.
 
 ## Testing

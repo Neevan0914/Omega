@@ -3,7 +3,15 @@
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
 
-const DEFAULT_WORKER = path.join(__dirname, 'run-worker.js');
+const DEFAULT_WORKER = path.join(__dirname, 'worker.js');
+
+/**
+ * Stack size for the program's thread. Each OMEGA function call uses a
+ * few dozen JavaScript stack frames (more when its body has nested
+ * blocks), so the default ~1 MB stack would run out long before
+ * MAX_CALL_DEPTH. Stack memory is only used as it grows.
+ */
+const DEFAULT_STACK_MB = 64;
 
 /**
  * Runs OMEGA programs one at a time, each in its own worker thread.
@@ -17,17 +25,20 @@ const DEFAULT_WORKER = path.join(__dirname, 'run-worker.js');
  *   'crashed'  an internal failure; result.message explains it
  * and result.durationMs is the run time.
  *
- * This module has no Electron dependency, so it is tested with plain Node.
+ * Used by both the command line (src/cli) and the desktop app; it has no
+ * Electron dependency.
  */
 class ProgramRunner {
   /**
    * @param {object} [options]
    * @param {string} [options.workerPath]   Script to run in the worker.
    * @param {number} [options.memoryLimitMb] Heap limit for one program.
+   * @param {number} [options.stackSizeMb]   Stack size of the program's thread.
    */
   constructor(options = {}) {
     this.workerPath = options.workerPath || DEFAULT_WORKER;
     this.memoryLimitMb = options.memoryLimitMb || 512;
+    this.stackSizeMb = options.stackSizeMb || DEFAULT_STACK_MB;
     this.current = null;
   }
 
@@ -47,7 +58,7 @@ class ProgramRunner {
 
     const worker = new Worker(this.workerPath, {
       workerData: { source, fileName },
-      resourceLimits: { maxOldGenerationSizeMb: this.memoryLimitMb },
+      resourceLimits: { maxOldGenerationSizeMb: this.memoryLimitMb, stackSizeMb: this.stackSizeMb },
       stdout: true, // keep stray worker console output out of the app's terminal
       stderr: true,
     });
@@ -101,4 +112,18 @@ class ProgramRunner {
   }
 }
 
-module.exports = { ProgramRunner };
+/**
+ * Run one program to completion. Resolves with the onFinish result.
+ * @param {string} source
+ * @param {string} fileName
+ * @param {(lines: string[]) => void} onOutput
+ * @param {object} [options]  ProgramRunner options.
+ */
+function runProgram(source, fileName, onOutput, options) {
+  const runner = new ProgramRunner(options);
+  return new Promise((resolve) => {
+    runner.start(source, fileName, { onOutput, onFinish: resolve });
+  });
+}
+
+module.exports = { ProgramRunner, runProgram };

@@ -17,19 +17,36 @@ OMEGA
 50
 ```
 
-## Status: Milestone 1
+## Status: Milestone 2
 
 Supported today:
 
-- String literals (`"text"`) and number literals (`10`, `3.14`)
-- Variable declarations (`create x = ...`) and variable references
-- Arithmetic: `+ - * /`, unary `-`, parentheses
+- Numbers, strings (`"text"`) and booleans (`true`, `false`)
+- Variables: `create x = …`, and `change x = …` to update them
+- Arithmetic `+ - * /`, joining text with `&`, comparisons
+  `== != < <= > >=`, and `and` / `or` / `not`
 - Output with `display`
-- Syntax and runtime errors that show line, column and the source line
+- Decisions: `when … otherwise when … otherwise … end`
+- Loops: `repeat 3 times … end` and `repeat while … end`
+- Functions: `define name(a, b) … return … end`, including recursion
+- Comments: `// …`
+- Syntax and runtime errors that show line, column and the source line,
+  plus the chain of function calls for errors inside functions
 
-Planned for later milestones (these keywords are already reserved):
-`when` / `otherwise` conditions, `repeat` loops, `define` functions and
-`return`.
+```omega
+define greet(name)
+  display "Hello, " & name & "!"
+end
+
+create count = 1
+repeat while count <= 3
+  greet("friend " & count)
+  change count = count + 1
+end
+```
+
+See [docs/SYNTAX.md](docs/SYNTAX.md) for the full language and
+`examples/` for more programs.
 
 ## Desktop app
 

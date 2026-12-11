@@ -38,7 +38,7 @@ test('keywords', () => {
   assert.deepEqual(types('create display'), [T.CREATE, T.DISPLAY, T.EOF]);
 });
 
-test('reserved future keywords are lexed as keywords, not identifiers', () => {
+test('control-flow keywords are lexed as keywords, not identifiers', () => {
   assert.deepEqual(types('when otherwise repeat define return'), [
     T.WHEN,
     T.OTHERWISE,
@@ -336,4 +336,94 @@ test('error: a number literal too large to represent', () => {
 test('very small number literals become 0 rather than an error', () => {
   const [, , , tok] = tokenize(`create x = 0.${'0'.repeat(400)}1`);
   assert.equal(tok.value, 0);
+});
+
+// ----- milestone 2: new keywords, operators and comments -----
+
+test('all milestone 2 keywords', () => {
+  assert.deepEqual(types('change end times while and or not true false'), [
+    T.CHANGE, T.END, T.TIMES, T.WHILE, T.AND, T.OR, T.NOT, T.TRUE, T.FALSE, T.EOF,
+  ]);
+});
+
+test('words that merely contain a keyword are identifiers', () => {
+  assert.deepEqual(types('ending timesheet android order nothing truth falsehood changes'), [
+    ...Array(8).fill(T.IDENTIFIER),
+    T.EOF,
+  ]);
+});
+
+test('comparison, join and comma operators', () => {
+  assert.deepEqual(types('== != < <= > >= & , ='), [
+    T.EQUAL_EQUAL, T.BANG_EQUAL, T.LESS, T.LESS_EQUAL, T.GREATER, T.GREATER_EQUAL,
+    T.AMPERSAND, T.COMMA, T.EQUALS, T.EOF,
+  ]);
+});
+
+test('two-character operators are matched before single characters', () => {
+  const tokens = tokenize('a<=b==c');
+  assert.deepEqual(
+    tokens.map((t) => [t.type, t.lexeme, t.column]),
+    [
+      [T.IDENTIFIER, 'a', 1],
+      [T.LESS_EQUAL, '<=', 2],
+      [T.IDENTIFIER, 'b', 4],
+      [T.EQUAL_EQUAL, '==', 5],
+      [T.IDENTIFIER, 'c', 7],
+      [T.EOF, '', 8],
+    ],
+  );
+  assert.deepEqual(types('x = = 1'), [T.IDENTIFIER, T.EQUALS, T.EQUALS, T.NUMBER, T.EOF]);
+});
+
+test('a call with arguments', () => {
+  assert.deepEqual(types('add(1, x)'), [
+    T.IDENTIFIER, T.LEFT_PAREN, T.NUMBER, T.COMMA, T.IDENTIFIER, T.RIGHT_PAREN, T.EOF,
+  ]);
+});
+
+test('comments run to the end of the line and keep the newline', () => {
+  assert.deepEqual(types('// a whole-line comment\ndisplay 1 // a trailing comment\ndisplay 2'), [
+    T.NEWLINE,
+    T.DISPLAY, T.NUMBER, T.NEWLINE,
+    T.DISPLAY, T.NUMBER, T.EOF,
+  ]);
+});
+
+test('comments may contain anything, including characters OMEGA rejects', () => {
+  assert.deepEqual(types('display 1 // @#$% "unterminated 😀 \\q'), [T.DISPLAY, T.NUMBER, T.EOF]);
+});
+
+test('a comment at the end of the file', () => {
+  assert.deepEqual(types('display 1 //'), [T.DISPLAY, T.NUMBER, T.EOF]);
+});
+
+test('// inside a string is text, not a comment', () => {
+  const [, tok] = tokenize('display "http://example.com"');
+  assert.equal(tok.value, 'http://example.com');
+});
+
+test('a single / is still division', () => {
+  assert.deepEqual(types('8 / 2'), [T.NUMBER, T.SLASH, T.NUMBER, T.EOF]);
+});
+
+test('error: # gets a hint about // comments', () => {
+  assertLexError('display 1 # note', {
+    message: /^Unexpected character '#': comments start with \/\/$/,
+    line: 1,
+    column: 11,
+  });
+});
+
+test("error: ! on its own gets a hint about 'not' and '!='", () => {
+  assertLexError('display !done', {
+    message: /^Unexpected character '!': use 'not' to negate, or '!=' to compare$/,
+    column: 9,
+  });
+});
+
+test('error: braces, colons and semicolons get hints', () => {
+  assertLexError('when x {', { message: /'\{': blocks start on the next line and finish with 'end'/, column: 8 });
+  assertLexError('repeat 3 times:', { message: /':': blocks start on the next line/, column: 15 });
+  assertLexError('display 1; display 2', { message: /';': put each statement on its own line/ });
 });

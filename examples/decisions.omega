@@ -1,0 +1,16 @@
+// Decisions with when / otherwise
+create temperature = 23
+
+when temperature >= 30
+  display "Hot"
+otherwise when temperature >= 20
+  display "Warm"
+otherwise
+  display "Cold"
+end
+
+// Combine conditions with and / or / not
+create raining = false
+when temperature > 15 and not raining
+  display "Good day for a walk"
+end

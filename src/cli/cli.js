@@ -3,14 +3,15 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { run, OmegaError, formatError } = require('../omega');
+const { runProgram } = require('../runner/program-runner');
 const { version } = require('../../package.json');
 
 /** Process exit codes used by the CLI. */
 const ExitCode = Object.freeze({
   OK: 0,
-  PROGRAM_ERROR: 1, // syntax or runtime error in the OMEGA program
+  PROGRAM_ERROR: 1, // syntax, not-implemented or runtime error in the OMEGA program
   USAGE_ERROR: 2, // bad arguments, missing file, wrong extension
+  INTERNAL_ERROR: 70, // a bug in OMEGA itself
 });
 
 const SOURCE_EXTENSION = '.omega';
@@ -27,13 +28,16 @@ Options:
  * Command-line entry point. Kept free of process.exit() and global
  * process.stdout so it can be tested directly.
  *
+ * The program runs in a worker thread with a large stack (see
+ * ProgramRunner), so deep recursion behaves the same as in the desktop app.
+ *
  * @param {string[]} args  Command-line arguments (without `node` and script).
  * @param {object} io
  * @param {(text: string) => void} io.stdout  Writes one line to standard output.
  * @param {(text: string) => void} io.stderr  Writes one line to standard error.
- * @returns {number} exit code
+ * @returns {Promise<number>} exit code
  */
-function main(args, io) {
+async function main(args, io) {
   // Anything starting with '-' is an option, wherever it appears.
   const options = args.filter(isOption);
   const files = args.filter((arg) => !isOption(arg));
@@ -79,17 +83,21 @@ function main(args, io) {
     return ExitCode.USAGE_ERROR;
   }
 
-  try {
-    run(source, { output: io.stdout });
-  } catch (err) {
-    if (err instanceof OmegaError) {
-      io.stderr(formatError(err, source, filePath));
-      return ExitCode.PROGRAM_ERROR;
-    }
-    throw err; // a bug in OMEGA itself: let it surface with a stack trace
-  }
+  const result = await runProgram(source, filePath, (lines) => {
+    for (const line of lines) io.stdout(line);
+  });
 
-  return ExitCode.OK;
+  switch (result.status) {
+    case 'ok':
+      return ExitCode.OK;
+    case 'error':
+      io.stderr(result.error.report);
+      return ExitCode.PROGRAM_ERROR;
+    default:
+      // A bug in OMEGA itself, not in the user's program.
+      io.stderr(`Internal error in OMEGA:\n${result.message}`);
+      return ExitCode.INTERNAL_ERROR;
+  }
 }
 
 /** True for a command-line option such as `-h` or `--version`. */

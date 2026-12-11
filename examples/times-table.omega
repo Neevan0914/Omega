@@ -1,0 +1,8 @@
+// The 7 times table, using a loop and joined text.
+// & joins text; the maths on its right happens first.
+
+create n = 1
+repeat 10 times
+  display n & " x 7 = " & n * 7
+  change n = n + 1
+end
